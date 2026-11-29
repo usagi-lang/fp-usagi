@@ -14,7 +14,7 @@ const changelog = read('CHANGELOG.md');
 const examples = readdirSync(new URL('../examples/', import.meta.url)).filter((name) => name.endsWith('.yaha'));
 
 const FRAGMENTS = new Set<keyof Language>([
-  'Number', 'Negative', 'FunctionPrefix', 'FunctionUnit', 'FunctionDeclSuffix', 'FunctionEndSuffix', 'FunctionCallSuffix',
+  'Number', 'Negative', 'AtomSuffix', 'FunctionPrefix', 'FunctionUnit', 'FunctionDeclSuffix', 'FunctionEndSuffix', 'FunctionCallSuffix',
 ]);
 const KEYWORDS = (Object.keys(LANGUAGE) as (keyof Language)[]).filter((field) => !FRAGMENTS.has(field)).map((field) => LANGUAGE[field]);
 

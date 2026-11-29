@@ -8,6 +8,13 @@ export type Language = {
   Equal: string;
   Less: string;
   Greater: string;
+  Match: string;
+  Wildcard: string;
+  AtomSuffix: string;
+  IsInteger: string;
+  IsList: string;
+  IsAtom: string;
+  IsFunction: string;
   Add: string;
   Subtract: string;
   Multiply: string;
@@ -59,6 +66,13 @@ export const LANGUAGE: Language = {
   Equal: '푸루',
   Less: '푸루루',
   Greater: '푸루루루',
+  Match: '푸루루루루',
+  Wildcard: '야',
+  AtomSuffix: '랏',
+  IsInteger: '야하?',
+  IsList: '우이?',
+  IsAtom: '우랏?',
+  IsFunction: '후응?',
   Add: '푸릿',
   Subtract: '푸리릿',
   Multiply: '푸리리릿',

@@ -21,7 +21,8 @@ export type Builtin = { kind: 'builtin'; name: string; ops: Keyword[]; arity: nu
 export type Flipped = { kind: 'flipped'; name: string; fn: Func; bound: Value[] };
 export type Func = Closure | Composed | Builtin | Flipped;
 export type List = { kind: 'cons'; head: Value; tail: List } | { kind: 'empty' };
-export type Value = bigint | Func | List;
+export type Atom = { kind: 'atom'; index: number };
+export type Value = bigint | Func | List | Atom;
 
 type Outcome =
   | { kind: 'done'; env: Env }
@@ -30,6 +31,12 @@ type Outcome =
 
 type Cursor = { nodes: Node[]; i: number };
 type Pattern = number | { head: Pattern; tail: Pattern; at: Token };
+type Shape =
+  | { kind: 'any' }
+  | { kind: 'bind'; slot: number }
+  | { kind: 'value'; value: Value }
+  | { kind: 'cons'; head: Shape; tail: Shape };
+type Arm = { cur: Cursor; env: Env };
 
 const EMPTY: List = { kind: 'empty' };
 const CALLERS = new Set<Keyword>(['map', 'filter', 'fold', 'flatMap', 'any', 'all', 'find', 'sort', 'pipe']);
@@ -65,11 +72,15 @@ const OPERATORS = new Map<Keyword, number>([
   ['compose', 2],
   ['pipe', 2],
   ['flip', 1],
+  ['isInteger', 1],
+  ['isList', 1],
+  ['isAtom', 1],
+  ['isFunction', 1],
 ]);
 const VALUES = new Set<Keyword>([
   'add', 'subtract', 'multiply', 'divide', 'remainder',
   'cons', 'head', 'tail', 'range', 'length', 'reverse', 'append', 'take', 'drop', 'zip',
-  'partial', 'compose', 'flip',
+  'partial', 'compose', 'flip', 'isInteger', 'isList', 'isAtom', 'isFunction',
 ]);
 
 const overflowed = (err: unknown) =>
@@ -149,6 +160,9 @@ export class Session {
       } else if (keyword === 'assignment') {
         const pattern = this.pattern(cur, node);
         env = this.bind(pattern, this.expr(cur, env, scope, true), env);
+      } else if (keyword === 'match') {
+        cur.i--;
+        this.expr(cur, env, scope, true);
       } else if (COMPARISONS.has(keyword)) {
         const outcome = this.condition(node, cur, env, scope);
         if (outcome) return outcome;
@@ -206,6 +220,9 @@ export class Session {
     } else if (keyword === 'assignment') {
       this.pattern(cur, node);
       this.expr(cur, env, scope, false);
+    } else if (keyword === 'match') {
+      cur.i--;
+      this.expr(cur, env, scope, false);
     } else if (COMPARISONS.has(keyword)) {
       this.test(node, cur, env, scope, false);
       if (!cur.nodes[cur.i]) throw new UsagiError('조건문 다음에 할 일이 없네! 실행할 문이나 블록을 써 보자', node);
@@ -238,6 +255,13 @@ export class Session {
         const value = this.expr(cur, env, scope, true);
         return { kind: 'tail', fn: this.function(this.expr(cur, env, scope, true), 1, node), args: [value] };
       }
+      if (word.kind === 'keyword' && word.keyword === 'match') {
+        cur.i++;
+        const arm = this.pick(node, this.expr(cur, env, scope, true), this.arms(node, cur), env);
+        const outcome = this.tail(arm.cur, arm.env, scope);
+        this.finished(arm.cur);
+        return outcome;
+      }
       if (word.kind === 'keyword' && COMPARISONS.has(word.keyword)) {
         cur.i++;
         if (this.test(node, cur, env, scope, true)) {
@@ -261,6 +285,8 @@ export class Session {
     switch (word.kind) {
       case 'number':
         return word.value;
+      case 'atom':
+        return { kind: 'atom', index: word.index };
       case 'variable': {
         if (!live) return 0n;
         const value = this.lookup(env, word.slot);
@@ -285,6 +311,7 @@ export class Session {
           const fn = this.reference(node, cur);
           return live ? fn : 0n;
         }
+        if (word.keyword === 'match') return this.match(node, cur, env, scope, live);
         if (COMPARISONS.has(word.keyword)) return this.choose(node, cur, env, scope, live);
         const arity = OPERATORS.get(word.keyword);
         if (arity === undefined) break;
@@ -335,6 +362,79 @@ export class Session {
     const yes = this.expr(cur, env, scope, live && holds);
     const no = this.expr(cur, env, scope, live && !holds);
     return holds ? yes : no;
+  }
+
+  private match(at: Token, cur: Cursor, env: Env, scope: Scope, live: boolean): Value {
+    const value = this.expr(cur, env, scope, live);
+    const arms = this.arms(at, cur);
+    if (!live) return 0n;
+    const arm = this.pick(at, value, arms, env);
+    const result = this.expr(arm.cur, arm.env, scope, true);
+    this.finished(arm.cur);
+    return result;
+  }
+
+  private arms(at: Token, cur: Cursor): Node[][] {
+    const block = cur.nodes[cur.i];
+    const { BlockStart, BlockEnd } = this.words.lang;
+    if (block?.kind !== 'block') throw new UsagiError(`'${at.text}' 다음엔 값 하나와 '${BlockStart}' … '${BlockEnd}' 블록이 와야 한대!`, block ?? at);
+    cur.i++;
+    const [first] = block.body;
+    if (!first) throw new UsagiError('가지가 하나도 없네! 패턴과 값을 한 줄에 하나씩 써 보자', block);
+    if (first.line === block.line) throw new UsagiError(`가지는 '${BlockStart}' 다음 줄부터 한 줄에 하나씩 써 보자`, first);
+    const base = first.kind === 'token' ? first.indent : first.col;
+    const arms: Node[][] = [];
+    for (const node of block.body) {
+      if (!arms.length || (node.kind === 'token' && node.col === node.indent && node.indent <= base)) arms.push([]);
+      arms[arms.length - 1].push(node);
+    }
+    return arms;
+  }
+
+  private pick(at: Token, value: Value, arms: Node[][], env: Env): Arm {
+    for (const nodes of arms) {
+      const cur = { nodes, i: 0 };
+      const shape = this.shape(cur, at, []);
+      const bound = this.fits(shape, value, env);
+      if (bound === undefined) continue;
+      if (cur.i >= nodes.length) throw new UsagiError('가지에 결과가 없네! 패턴 다음에 값을 써 보자', nodes[0]);
+      return { cur, env: bound };
+    }
+    throw new UsagiError(`맞는 가지가 없네... ${this.show(value)} 말이야! 마지막 가지를 '${this.words.lang.Wildcard}'로 두면 돼`, at);
+  }
+
+  private finished(cur: Cursor): void {
+    const rest = cur.nodes[cur.i];
+    if (rest) throw new UsagiError('가지 하나에 값이 더 있네! 가지는 한 줄에 하나씩 써 보자', rest);
+  }
+
+  private shape(cur: Cursor, at: Token, slots: number[]): Shape {
+    const node = cur.nodes[cur.i++];
+    if (!node) throw new UsagiError('패턴이 와야 하는데 가지가 끝나 버렸어!', cur.nodes[cur.nodes.length - 1] ?? at);
+    const word = node.kind === 'token' ? node.word : null;
+    if (node.kind === 'token' && word) {
+      if (word.kind === 'number') return { kind: 'value', value: word.value };
+      if (word.kind === 'atom') return { kind: 'value', value: { kind: 'atom', index: word.index } };
+      if (word.kind === 'variable') {
+        if (slots.includes(word.slot)) throw new UsagiError(`'${node.text}'와 글자 수가 같은 변수가 이미 있네!`, node);
+        slots.push(word.slot);
+        return { kind: 'bind', slot: word.slot };
+      }
+      if (word.kind === 'keyword' && word.keyword === 'wildcard') return { kind: 'any' };
+      if (word.kind === 'keyword' && word.keyword === 'empty') return { kind: 'value', value: EMPTY };
+      if (word.kind === 'keyword' && word.keyword === 'cons') return { kind: 'cons', head: this.shape(cur, at, slots), tail: this.shape(cur, at, slots) };
+    }
+    const shown = node.kind === 'token' ? `'${node.text}'... ` : '';
+    throw new UsagiError(`${shown}패턴에는 정수, 아톰, '${this.words.lang.Empty}', '${this.words.lang.Cons} 패턴 패턴', 변수, '${this.words.lang.Wildcard}'만 쓸 수 있대!`, node);
+  }
+
+  private fits(shape: Shape, value: Value, env: Env): Env | undefined {
+    if (shape.kind === 'any') return env;
+    if (shape.kind === 'bind') return { slot: shape.slot, value, next: env };
+    if (shape.kind === 'value') return this.same(shape.value, value) ? env : undefined;
+    if (typeof value !== 'object' || value.kind !== 'cons') return undefined;
+    const head = this.fits(shape.head, value.head, env);
+    return head === undefined ? undefined : this.fits(shape.tail, value.tail, head);
   }
 
   private operate(keyword: Keyword, args: Value[], at: Token): Value {
@@ -415,6 +515,14 @@ export class Session {
         return { kind: 'composed', name: at.text, first: this.func(args[0], at), then: this.function(args[1], 1, at) };
       case 'pipe':
         return this.call(this.function(args[1], 1, at), [args[0]]);
+      case 'isInteger':
+        return typeof args[0] === 'bigint' ? 1n : 0n;
+      case 'isList':
+        return this.isList(args[0]) ? 1n : 0n;
+      case 'isAtom':
+        return this.isAtom(args[0]) ? 1n : 0n;
+      case 'isFunction':
+        return this.isFunc(args[0]) ? 1n : 0n;
       case 'flip': {
         const fn = this.func(args[0], at);
         if (this.arity(fn) < 2) throw new UsagiError(`'${at.text}'에 넘긴 함수는 매개변수가 2개 이상이어야 한대!`, at);
@@ -423,6 +531,10 @@ export class Session {
       default:
         return this.arithmetic(keyword, args[0], args[1], at);
     }
+  }
+
+  private isAtom(value: Value): value is Atom {
+    return typeof value === 'object' && value.kind === 'atom';
   }
 
   private isList(value: Value): value is List {
@@ -645,7 +757,7 @@ export class Session {
     if (node.kind === 'lambda') return true;
     if (node.kind !== 'token') return false;
     const word = node.word;
-    if (word.kind === 'keyword') return OPERATORS.has(word.keyword) || COMPARISONS.has(word.keyword) || word.keyword === 'reference';
+    if (word.kind === 'keyword') return OPERATORS.has(word.keyword) || COMPARISONS.has(word.keyword) || word.keyword === 'reference' || word.keyword === 'match';
     return word.kind !== 'unknown' && word.kind !== 'funcDecl' && word.kind !== 'funcEnd';
   }
 
@@ -664,6 +776,7 @@ export class Session {
 
   private kind(value: Value): string {
     if (typeof value === 'bigint') return '정수가';
+    if (this.isAtom(value)) return '아톰이';
     return this.isFunc(value) ? '함수가' : '리스트가';
   }
 
@@ -697,6 +810,7 @@ export class Session {
         return a.name === b.name && a.bound.length === bound.length && a.bound.every((value, k) => this.same(value, bound[k]));
       }
       if (this.isFunc(a) || this.isFunc(b)) return a === b;
+      if (this.isAtom(a) || this.isAtom(b)) return this.isAtom(a) && this.isAtom(b) && a.index === b.index;
       if (a.kind === 'empty' || b.kind === 'empty') return a.kind === b.kind;
       if (!this.same(a.head, b.head)) return false;
       a = a.tail;
@@ -717,6 +831,7 @@ export class Session {
   private show(value: Value): string {
     if (typeof value === 'bigint') return value.toString();
     if (this.isFunc(value)) return value.name;
+    if (this.isAtom(value)) return this.words.atomName(value.index);
     const parts: string[] = [];
     for (let list: List = value; list.kind === 'cons'; list = list.tail) parts.push(this.show(list.head));
     return `[${parts.join(', ')}]`;
