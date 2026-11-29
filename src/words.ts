@@ -2,7 +2,8 @@ import type { Language } from './language.ts';
 
 export type Keyword =
   | 'print' | 'charPrint' | 'textPrint' | 'input'
-  | 'equal' | 'less' | 'greater'
+  | 'equal' | 'less' | 'greater' | 'match' | 'wildcard'
+  | 'isInteger' | 'isList' | 'isAtom' | 'isFunction'
   | 'add' | 'subtract' | 'multiply' | 'divide' | 'remainder'
   | 'return' | 'blockStart' | 'blockEnd' | 'functionStart' | 'assignment'
   | 'empty' | 'cons' | 'head' | 'tail' | 'range'
@@ -13,6 +14,7 @@ export type Keyword =
 export type Word =
   | { kind: 'keyword'; keyword: Keyword }
   | { kind: 'number'; value: bigint }
+  | { kind: 'atom'; index: number }
   | { kind: 'variable'; slot: number }
   | { kind: 'varCall'; slot: number }
   | { kind: 'funcDecl'; index: number }
@@ -29,6 +31,12 @@ const KEYWORDS: [keyof Language, Keyword][] = [
   ['Equal', 'equal'],
   ['Less', 'less'],
   ['Greater', 'greater'],
+  ['Match', 'match'],
+  ['Wildcard', 'wildcard'],
+  ['IsInteger', 'isInteger'],
+  ['IsList', 'isList'],
+  ['IsAtom', 'isAtom'],
+  ['IsFunction', 'isFunction'],
   ['Add', 'add'],
   ['Subtract', 'subtract'],
   ['Multiply', 'multiply'],
@@ -81,6 +89,10 @@ export class Words {
     this.keywords = new Map(KEYWORDS.map(([field, keyword]) => [lang[field], keyword]));
   }
 
+  atomName(index: number): string {
+    return '우' + '라'.repeat(index - 1) + this.lang.AtomSuffix;
+  }
+
   functionName(index: number, suffix = ''): string {
     return this.lang.FunctionPrefix + this.lang.FunctionUnit.repeat(index) + suffix;
   }
@@ -94,6 +106,11 @@ export class Words {
     if (value !== null) return { kind: 'number', value };
     const slot = variableSlot(text);
     if (slot) return { kind: 'variable', slot };
+    const atom = this.lang.AtomSuffix;
+    if (text.endsWith(atom)) {
+      const index = variableSlot(text.slice(0, -atom.length));
+      if (index) return { kind: 'atom', index };
+    }
     const call = this.lang.FunctionCallSuffix;
     if (text.endsWith(call)) {
       const callee = variableSlot(text.slice(0, -call.length));

@@ -19,6 +19,12 @@ const KEYWORD_CLASS: Record<Keyword, string> = {
   equal: 'cmp',
   less: 'cmp',
   greater: 'cmp',
+  match: 'cmp',
+  wildcard: 'var',
+  isInteger: 'cmp',
+  isList: 'cmp',
+  isAtom: 'cmp',
+  isFunction: 'cmp',
   return: 'ret',
   blockStart: 'block',
   blockEnd: 'block',
@@ -55,6 +61,7 @@ export function tokenClass(text: string): string {
     case 'keyword':
       return KEYWORD_CLASS[word.keyword];
     case 'number':
+    case 'atom':
       return 'num';
     case 'variable':
     case 'varCall':
