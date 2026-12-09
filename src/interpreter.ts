@@ -10,6 +10,7 @@ import type { Warning } from './error.ts';
 export type IO = {
   write(text: string): void;
   read(): number;
+  args?: string[];
   warn?(warning: Warning): void;
 };
 
@@ -30,7 +31,6 @@ type Outcome =
   | { kind: 'tail'; fn: Func; args: Value[] };
 
 type Cursor = { nodes: Node[]; i: number };
-type Pattern = number | { head: Pattern; tail: Pattern; at: Token };
 type Shape =
   | { kind: 'any' }
   | { kind: 'bind'; slot: number }
@@ -41,9 +41,15 @@ type Arm = { cur: Cursor; env: Env };
 const EMPTY: List = { kind: 'empty' };
 const CALLERS = new Set<Keyword>(['map', 'filter', 'fold', 'flatMap', 'any', 'all', 'find', 'sort', 'pipe']);
 const COMPARISONS = new Set<Keyword>(['equal', 'less', 'greater']);
-const PRINTS = new Set<Keyword>(['print', 'charPrint', 'textPrint']);
+const PRINTS = new Set<Keyword>(['print', 'charPrint', 'textPrint', 'linePrint']);
 const OPERATORS = new Map<Keyword, number>([
   ['input', 0],
+  ['readLine', 0],
+  ['readLines', 0],
+  ['arguments', 0],
+  ['show', 1],
+  ['parse', 1],
+  ['crash', 1],
   ['empty', 0],
   ['add', 2],
   ['subtract', 2],
@@ -60,6 +66,8 @@ const OPERATORS = new Map<Keyword, number>([
   ['take', 2],
   ['drop', 2],
   ['zip', 2],
+  ['split', 2],
+  ['join', 2],
   ['map', 2],
   ['filter', 2],
   ['fold', 3],
@@ -79,8 +87,8 @@ const OPERATORS = new Map<Keyword, number>([
 ]);
 const VALUES = new Set<Keyword>([
   'add', 'subtract', 'multiply', 'divide', 'remainder',
-  'cons', 'head', 'tail', 'range', 'length', 'reverse', 'append', 'take', 'drop', 'zip',
-  'partial', 'compose', 'flip', 'isInteger', 'isList', 'isAtom', 'isFunction',
+  'cons', 'head', 'tail', 'range', 'length', 'reverse', 'append', 'take', 'drop', 'zip', 'split', 'join',
+  'partial', 'compose', 'flip', 'isInteger', 'isList', 'isAtom', 'isFunction', 'show', 'parse', 'arguments',
 ]);
 
 const overflowed = (err: unknown) =>
@@ -155,11 +163,15 @@ export class Session {
         this.io.write(this.char(this.expr(cur, env, scope, true), node));
       } else if (keyword === 'textPrint') {
         this.io.write(this.text(this.expr(cur, env, scope, true), node));
+      } else if (keyword === 'linePrint') {
+        this.io.write(this.text(this.expr(cur, env, scope, true), node) + '\n');
+      } else if (keyword === 'check') {
+        this.check(node, this.expr(cur, env, scope, true), this.expr(cur, env, scope, true));
       } else if (keyword === 'return') {
         return this.returns(node, cur) ? this.tail(cur, env, scope) : { kind: 'return', value: 0n };
       } else if (keyword === 'assignment') {
-        const pattern = this.pattern(cur, node);
-        env = this.bind(pattern, this.expr(cur, env, scope, true), env);
+        const shape = this.shape(cur, node, [], '코드가');
+        env = this.destructure(node, shape, this.expr(cur, env, scope, true), env);
       } else if (keyword === 'match') {
         cur.i--;
         this.expr(cur, env, scope, true);
@@ -215,10 +227,13 @@ export class Session {
     const keyword = word.keyword;
     if (PRINTS.has(keyword)) {
       this.expr(cur, env, scope, false);
+    } else if (keyword === 'check') {
+      this.expr(cur, env, scope, false);
+      this.expr(cur, env, scope, false);
     } else if (keyword === 'return') {
       if (this.returns(node, cur)) this.expr(cur, env, scope, false);
     } else if (keyword === 'assignment') {
-      this.pattern(cur, node);
+      this.shape(cur, node, [], '코드가');
       this.expr(cur, env, scope, false);
     } else if (keyword === 'match') {
       cur.i--;
@@ -408,9 +423,9 @@ export class Session {
     if (rest) throw new UsagiError('가지 하나에 값이 더 있네! 가지는 한 줄에 하나씩 써 보자', rest);
   }
 
-  private shape(cur: Cursor, at: Token, slots: number[]): Shape {
+  private shape(cur: Cursor, at: Token, slots: number[], whole = '가지가'): Shape {
     const node = cur.nodes[cur.i++];
-    if (!node) throw new UsagiError('패턴이 와야 하는데 가지가 끝나 버렸어!', cur.nodes[cur.nodes.length - 1] ?? at);
+    if (!node) throw new UsagiError(`패턴이 와야 하는데 ${whole} 끝나 버렸어!`, cur.nodes[cur.nodes.length - 1] ?? at);
     const word = node.kind === 'token' ? node.word : null;
     if (node.kind === 'token' && word) {
       if (word.kind === 'number') return { kind: 'value', value: word.value };
@@ -422,7 +437,7 @@ export class Session {
       }
       if (word.kind === 'keyword' && word.keyword === 'wildcard') return { kind: 'any' };
       if (word.kind === 'keyword' && word.keyword === 'empty') return { kind: 'value', value: EMPTY };
-      if (word.kind === 'keyword' && word.keyword === 'cons') return { kind: 'cons', head: this.shape(cur, at, slots), tail: this.shape(cur, at, slots) };
+      if (word.kind === 'keyword' && word.keyword === 'cons') return { kind: 'cons', head: this.shape(cur, at, slots, whole), tail: this.shape(cur, at, slots, whole) };
     }
     const shown = node.kind === 'token' ? `'${node.text}'... ` : '';
     throw new UsagiError(`${shown}패턴에는 정수, 아톰, '${this.words.lang.Empty}', '${this.words.lang.Cons} 패턴 패턴', 변수, '${this.words.lang.Wildcard}'만 쓸 수 있대!`, node);
@@ -437,10 +452,44 @@ export class Session {
     return head === undefined ? undefined : this.fits(shape.tail, value.tail, head);
   }
 
+  private destructure(at: Token, shape: Shape, value: Value, env: Env): Env {
+    const bound = this.fits(shape, value, env);
+    if (bound !== undefined) return bound;
+    throw new UsagiError(`패턴에 안 맞는 값이네... ${this.show(value)} 말이야! 어떤 값이 올지 모르면 '${this.words.lang.Match}'로 나눠 보자`, at);
+  }
+
+  private check(at: Token, actual: Value, expected: Value): void {
+    if (this.same(actual, expected)) return;
+    throw new UsagiError(`확인해 보니 달라! 나와야 하는 값은 ${this.show(expected)}, 나온 값은 ${this.show(actual)} 말이야!`, at);
+  }
+
   private operate(keyword: Keyword, args: Value[], at: Token): Value {
     switch (keyword) {
       case 'input':
         return BigInt(this.io.read());
+      case 'readLine': {
+        const line = this.line();
+        return line ? this.build([line]) : EMPTY;
+      }
+      case 'readLines': {
+        const lines: Value[] = [];
+        for (let line = this.line(); line; line = this.line()) lines.push(line);
+        return this.build(lines);
+      }
+      case 'arguments':
+        return this.build((this.io.args ?? []).map((arg) => this.string(arg)));
+      case 'show':
+        return this.string(this.show(args[0]));
+      case 'parse':
+        return this.parse(this.items(args[0], at));
+      case 'split':
+        return this.split(args[0], this.items(args[1], at));
+      case 'join':
+        return this.join(this.items(args[0], at), this.items(args[1], at), at);
+      case 'crash': {
+        const message = this.text(args[0], at);
+        throw new UsagiError(message ? `여기서 멈추래! ${message}` : '여기서 멈추래!', at);
+      }
       case 'empty':
         return EMPTY;
       case 'cons':
@@ -531,6 +580,49 @@ export class Session {
       default:
         return this.arithmetic(keyword, args[0], args[1], at);
     }
+  }
+
+  private line(): List | null {
+    const codes: bigint[] = [];
+    let code = this.io.read();
+    if (code < 0) return null;
+    for (; code >= 0 && code !== 10; code = this.io.read()) codes.push(BigInt(code));
+    if (codes[codes.length - 1] === 13n) codes.pop();
+    return this.build(codes);
+  }
+
+  private string(text: string): List {
+    return this.build([...text].map((ch) => BigInt(ch.codePointAt(0)!)));
+  }
+
+  private parse(items: Value[]): List {
+    const digits = items.map((item) => (typeof item === 'bigint' && item >= 0n && item <= 0x10ffffn ? String.fromCodePoint(Number(item)) : '\0')).join('');
+    return /^[+-]?[0-9]+$/.test(digits) ? this.build([BigInt(digits)]) : EMPTY;
+  }
+
+  private split(separator: Value, items: Value[]): List {
+    const pieces: Value[] = [];
+    let piece: Value[] = [];
+    for (const item of items) {
+      if (this.same(item, separator)) {
+        pieces.push(this.build(piece));
+        piece = [];
+      } else {
+        piece.push(item);
+      }
+    }
+    pieces.push(this.build(piece));
+    return this.build(pieces);
+  }
+
+  private join(separator: Value[], lists: Value[], at: Token): List {
+    const items: Value[] = [];
+    lists.forEach((list, k) => {
+      if (!this.isList(list)) throw new UsagiError(`'${at.text}'로 이을 원소는 리스트여야 하는데 ${this.kind(list)} 있네!`, at);
+      if (k > 0) items.push(...separator);
+      for (let rest: List = list; rest.kind === 'cons'; rest = rest.tail) items.push(rest.head);
+    });
+    return this.build(items);
   }
 
   private isAtom(value: Value): value is Atom {
@@ -730,26 +822,6 @@ export class Session {
   private lookup(env: Env, slot: number): Value | undefined {
     for (let e = env; e; e = e.next) if (e.slot === slot) return e.value;
     return undefined;
-  }
-
-  private pattern(cur: Cursor, at: Token, slots: number[] = []): Pattern {
-    const node = cur.nodes[cur.i++];
-    if (node?.kind === 'token' && node.word.kind === 'keyword' && node.word.keyword === 'cons') {
-      return { head: this.pattern(cur, node, slots), tail: this.pattern(cur, node, slots), at: node };
-    }
-    if (node?.kind !== 'token' || node.word.kind !== 'variable') {
-      throw new UsagiError(`'${at.text}' 다음엔 변수나 '${this.words.lang.Cons}'가 와야 한대!`, node ?? at);
-    }
-    if (slots.includes(node.word.slot)) throw new UsagiError(`'${node.text}'와 글자 수가 같은 변수가 이미 있네!`, node);
-    slots.push(node.word.slot);
-    return node.word.slot;
-  }
-
-  private bind(pattern: Pattern, value: Value, env: Env): Env {
-    if (typeof pattern === 'number') return { slot: pattern, value, next: env };
-    const list = this.list(value, pattern.at);
-    if (list.kind === 'empty') throw new UsagiError(`'${pattern.at.text}'... 빈 리스트는 구조 분해할 수 없어!`, pattern.at);
-    return this.bind(pattern.tail, list.tail, this.bind(pattern.head, list.head, env));
   }
 
   private startsExpr(node: Node | undefined): boolean {

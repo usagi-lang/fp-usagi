@@ -16,6 +16,7 @@ const LIST: Omit<Example, 'source'>[] = [
   { id: 'words', title: '단어 정렬 (리스트 함수)', input: '' },
   { id: 'closure-list', title: '함수로 만든 리스트', input: '' },
   { id: 'fizzbuzz', title: '피즈버즈', input: '' },
+  { id: 'groups', title: '빈 줄로 나뉜 묶음 합 (입출력)', input: '3\n4\n\n10\n\n1\n2\n5\n' },
   { id: 'reverse', title: '거꾸로 (입력 사용)', input: '우사기랭!\n' },
   { id: 'echo', title: '메아리 (입력 사용)', input: '야하! 우라~\n' },
 ];

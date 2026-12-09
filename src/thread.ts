@@ -1,10 +1,11 @@
 import { readSync } from 'node:fs';
 import { parentPort, workerData } from 'node:worker_threads';
 import { Session } from './interpreter.ts';
+import type { IO } from './interpreter.ts';
 import { UsagiError } from './error.ts';
 
 export type Options = { interactive: boolean; tty: boolean };
-export type Job = { source: string };
+export type Job = { source: string; args?: string[] };
 export type Reply =
   | { kind: 'out'; text: string }
   | { kind: 'warn'; message: string }
@@ -45,7 +46,7 @@ const flush = () => {
   pending = '';
 };
 
-const session = new Session({
+const io: IO = {
   write: (text) => {
     pending += text;
     if (tty || pending.length >= 4096) flush();
@@ -58,9 +59,11 @@ const session = new Session({
     flush();
     reply({ kind: 'warn', message });
   },
-});
+};
+const session = new Session(io);
 
-port.on('message', ({ source }: Job) => {
+port.on('message', ({ source, args = [] }: Job) => {
+  io.args = args;
   try {
     session.run(source);
     flush();

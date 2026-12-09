@@ -301,11 +301,11 @@ function setupTour(): void {
       <p>${inline(lesson.text)}</p>
       <pre class="sample"><code>${highlight(lesson.code.trimEnd()).trimEnd()}</code></pre>
       <div class="lesson-foot">
-        <span class="result">결과 <code>${escape(lesson.result)}</code></span>
+        <span class="result">${lesson.input ? `입력 <code>${escape(lesson.input.replace(/\n/g, '↵'))}</code> · ` : ''}결과 <code>${escape(lesson.result)}</code></span>
         <button type="button" class="ghost small">편집기에서 열기</button>
       </div>`;
     article.querySelector('button')!.addEventListener('click', () => {
-      load(lesson.code, `${lesson.title}.yaha`);
+      load(lesson.code, `${lesson.title}.yaha`, lesson.input ?? '');
       setStatus(`'${lesson.title}' 코드를 열었습니다`, 'idle');
       window.scrollTo({ top: 0, behavior: reducedMotion.matches ? 'auto' : 'smooth' });
       source.focus({ preventScroll: true });

@@ -27,6 +27,19 @@ describe('ura 명령', () => {
     assert.equal(result.status, 0);
   });
 
+  test('파일 다음의 인자를 프로그램에 넘긴다', () => {
+    const result = ura([file('args.yaha', '미이이야하 야푸푸푸푸\n'), '가', 'b c']);
+    assert.equal(result.stdout, '[[44032], [98, 32, 99]]\n');
+    assert.equal(result.status, 0);
+  });
+
+  test('푸루야! 로 멈추면 표준 오류로 알리고 1로 끝난다', () => {
+    const result = ura([file('crash.yaha', '미이이야하 야하!\n푸루야! 우이\n')]);
+    assert.equal(result.stdout, '1\n');
+    assert.equal(result.stderr, '하아? 하아? (2줄 1칸) 여기서 멈추래!\n');
+    assert.equal(result.status, 1);
+  });
+
   test('꼬리가 아닌 재귀도 깊이 들어간다', () => {
     const source = ['우라-야하! 하아! 우', '푸루 우 야하 푸루야 야하', '푸루야 푸릿 우 하아- 푸리릿 우 야하!', '하아?', `미이이야하 하아- ${encodeNumber(20000n)}`].join('\n');
     const result = ura([file('deep.yaha', source)]);
