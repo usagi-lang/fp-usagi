@@ -4,7 +4,13 @@ export type Language = {
   Print: string;
   CharPrint: string;
   TextPrint: string;
+  LinePrint: string;
+  Show: string;
   Input: string;
+  ReadLine: string;
+  ReadLines: string;
+  Arguments: string;
+  Parse: string;
   Equal: string;
   Less: string;
   Greater: string;
@@ -21,6 +27,8 @@ export type Language = {
   Divide: string;
   Remainder: string;
   Return: string;
+  Crash: string;
+  Check: string;
   BlockStart: string;
   BlockEnd: string;
   FunctionStart: string;
@@ -41,6 +49,8 @@ export type Language = {
   Take: string;
   Drop: string;
   Zip: string;
+  Split: string;
+  Join: string;
   Map: string;
   Filter: string;
   Fold: string;
@@ -62,7 +72,13 @@ export const LANGUAGE: Language = {
   Print: '미이이야하',
   CharPrint: '미이이이야하',
   TextPrint: '미이이이이야하',
+  LinePrint: '미이이이이이야하',
+  Show: '미이야하',
   Input: '야푸',
+  ReadLine: '야푸푸',
+  ReadLines: '야푸푸푸',
+  Arguments: '야푸푸푸푸',
+  Parse: '야푸야하',
   Equal: '푸루',
   Less: '푸루루',
   Greater: '푸루루루',
@@ -79,6 +95,8 @@ export const LANGUAGE: Language = {
   Divide: '푸리리리릿',
   Remainder: '푸리리리리릿',
   Return: '푸루야',
+  Crash: '푸루야!',
+  Check: '푸루!',
   BlockStart: '하!',
   BlockEnd: '하?',
   FunctionStart: '우라-야하!',
@@ -99,6 +117,8 @@ export const LANGUAGE: Language = {
   Take: '유후후후후후후후후',
   Drop: '유후후후후후후후후후',
   Zip: '유후후후후후후후후후후',
+  Split: '유후후후후후후후후후후후',
+  Join: '유후후후후후후후후후후후후',
   Map: '야앗',
   Filter: '야아앗',
   Fold: '야아아앗',

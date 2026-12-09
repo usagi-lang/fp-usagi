@@ -18,13 +18,17 @@ const FRAGMENTS = new Set<keyof Language>([
 ]);
 const KEYWORDS = (Object.keys(LANGUAGE) as (keyof Language)[]).filter((field) => !FRAGMENTS.has(field)).map((field) => LANGUAGE[field]);
 
-function output(source: string): string {
+function output(source: string, input = ''): string {
+  const chars = [...input].map((c) => c.codePointAt(0)!);
+  let next = 0;
   let text = '';
-  run(source, { write: (chunk) => { text += chunk; }, read: () => -1 });
+  run(source, { write: (chunk) => { text += chunk; }, read: () => (next < chars.length ? chars[next++] : -1) });
   return text;
 }
 
-const shown = (source: string) => output(source).trimEnd().split('\n').join(', ');
+const shown = (source: string, input = '') => output(source, input).trimEnd().split('\n').join(', ');
+const RESULT = /^(?:입력 `([^`]*)` )?→ (.+)$/;
+const unescape = (text: string) => text.replace(/\\n/g, '\n');
 const words = (text: string) => new Set(text.split(/\s+/).filter(Boolean));
 const codeSpans = (text: string) => [...text.matchAll(/`([^`\n]+)`/g)].map((m) => m[1]);
 
@@ -75,13 +79,16 @@ describe('문서', () => {
   });
 
   test('둘러보기에 적힌 결과가 실제 출력과 같다', () => {
-    for (const item of TOUR) assert.equal(shown(item.code), item.result, item.title);
+    for (const item of TOUR) assert.equal(shown(item.code, item.input), item.result, item.title);
   });
 
   test('README 코드에 적힌 결과가 실제 출력과 같다', () => {
-    const samples = fences(readme).filter((fence) => fence.lang === '' && fence.after.startsWith('→ '));
+    const samples = fences(readme).filter((fence) => fence.lang === '' && RESULT.test(fence.after));
     assert.ok(samples.length > 0);
-    for (const { code, after } of samples) assert.equal(shown(code), after.slice(2).replace(/`/g, ''), code);
+    for (const { code, after } of samples) {
+      const [, input = '', result] = after.match(RESULT)!;
+      assert.equal(shown(code, unescape(input)), result.replace(/`/g, ''), code);
+    }
   });
 
   test('README 첫 예제의 출력이 맞다', () => {
@@ -109,9 +116,11 @@ describe('플레이그라운드 페이지', () => {
   });
 });
 
-function warned(source: string): string[] {
+function warned(source: string, input = ''): string[] {
+  const chars = [...input].map((c) => c.codePointAt(0)!);
+  let next = 0;
   const found: string[] = [];
-  run(source, { write: () => {}, read: () => -1, warn: (warning) => found.push(warning.message) });
+  run(source, { write: () => {}, read: () => (next < chars.length ? chars[next++] : -1), warn: (warning) => found.push(warning.message) });
   return found;
 }
 
@@ -122,8 +131,10 @@ describe('예제 목록', () => {
 
   test('예제와 문서의 코드는 경고 없이 돈다', () => {
     for (const name of examples) assert.deepEqual(warned(read(`examples/${name}`)), [], name);
-    for (const item of TOUR) assert.deepEqual(warned(item.code), [], item.title);
-    for (const { code } of fences(readme).filter((fence) => fence.lang === '')) assert.deepEqual(warned(code), [], code);
+    for (const item of TOUR) assert.deepEqual(warned(item.code, item.input), [], item.title);
+    for (const { code, after } of fences(readme).filter((fence) => fence.lang === '')) {
+      assert.deepEqual(warned(code, unescape(after.match(RESULT)?.[1] ?? '')), [], code);
+    }
   });
 
   test('모든 예제가 플레이그라운드 목록에 있다', () => {

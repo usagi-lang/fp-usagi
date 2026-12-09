@@ -1,13 +1,14 @@
 import type { Language } from './language.ts';
 
 export type Keyword =
-  | 'print' | 'charPrint' | 'textPrint' | 'input'
+  | 'print' | 'charPrint' | 'textPrint' | 'linePrint' | 'show'
+  | 'input' | 'readLine' | 'readLines' | 'arguments' | 'parse'
   | 'equal' | 'less' | 'greater' | 'match' | 'wildcard'
   | 'isInteger' | 'isList' | 'isAtom' | 'isFunction'
   | 'add' | 'subtract' | 'multiply' | 'divide' | 'remainder'
-  | 'return' | 'blockStart' | 'blockEnd' | 'functionStart' | 'assignment'
+  | 'return' | 'crash' | 'check' | 'blockStart' | 'blockEnd' | 'functionStart' | 'assignment'
   | 'empty' | 'cons' | 'head' | 'tail' | 'range'
-  | 'length' | 'reverse' | 'append' | 'take' | 'drop' | 'zip'
+  | 'length' | 'reverse' | 'append' | 'take' | 'drop' | 'zip' | 'split' | 'join'
   | 'map' | 'filter' | 'fold' | 'flatMap' | 'any' | 'all' | 'find' | 'sort'
   | 'partial' | 'compose' | 'pipe' | 'flip' | 'reference';
 
@@ -27,7 +28,13 @@ const KEYWORDS: [keyof Language, Keyword][] = [
   ['Print', 'print'],
   ['CharPrint', 'charPrint'],
   ['TextPrint', 'textPrint'],
+  ['LinePrint', 'linePrint'],
+  ['Show', 'show'],
   ['Input', 'input'],
+  ['ReadLine', 'readLine'],
+  ['ReadLines', 'readLines'],
+  ['Arguments', 'arguments'],
+  ['Parse', 'parse'],
   ['Equal', 'equal'],
   ['Less', 'less'],
   ['Greater', 'greater'],
@@ -43,6 +50,8 @@ const KEYWORDS: [keyof Language, Keyword][] = [
   ['Divide', 'divide'],
   ['Remainder', 'remainder'],
   ['Return', 'return'],
+  ['Crash', 'crash'],
+  ['Check', 'check'],
   ['BlockStart', 'blockStart'],
   ['BlockEnd', 'blockEnd'],
   ['FunctionStart', 'functionStart'],
@@ -58,6 +67,8 @@ const KEYWORDS: [keyof Language, Keyword][] = [
   ['Take', 'take'],
   ['Drop', 'drop'],
   ['Zip', 'zip'],
+  ['Split', 'split'],
+  ['Join', 'join'],
   ['Map', 'map'],
   ['Filter', 'filter'],
   ['Fold', 'fold'],

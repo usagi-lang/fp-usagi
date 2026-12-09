@@ -1,4 +1,4 @@
-export type TourItem = { title: string; text: string; code: string; result: string };
+export type TourItem = { title: string; text: string; code: string; result: string; input?: string };
 export type Entry = { word: string; meaning: string; snippet: string };
 
 const lines = (...rows: string[]) => rows.join('\n') + '\n';
@@ -129,6 +129,27 @@ export const TOUR: TourItem[] = [
     code: lines('미이이이이야하', '유후 푸리리릿 야하!!!!!!!! 야하!!!!!!!!!', '유후 푸릿 푸리리릿 야하!!!!!!!!!! 야하!!!!!!!!!! 야하!!!!!', '유후 야하!!!!!!!!!!', '우이'),
     result: 'Hi',
   },
+  {
+    title: '입출력',
+    text: '`야푸푸`는 한 줄을 읽어 `[줄]`로, 입력이 끝났으면 `우이`로 반환합니다. `야푸푸푸`는 남은 줄 전체를 리스트로 반환합니다. `야푸야하`는 문자열을 `[정수]`로, 정수가 아니면 `우이`로 바꿉니다. 결과가 원소 0개나 1개짜리 리스트라서 `야아아아앗`(flatMap)에 넘기면 정수인 줄만 모입니다.',
+    code: lines('미야아아 우 야아아아앗 이 야푸야하 야푸푸푸', '미이이야하 우', '미이이야하 야아아앗 이 푸릿 야하 우'),
+    input: '3\n하치와레\n4\n',
+    result: '[3, 4], 7',
+  },
+  {
+    title: '나누기와 잇기',
+    text: '`유후후후후후후후후후후후 구분값 리스트`는 구분값마다 리스트를 나누고(split), `유후후후후후후후후후후후후 구분 리스트들`은 사이에 구분을 넣어 잇습니다(join). 문자열도 리스트라서 한 줄을 공백으로 나눌 수 있습니다. `미이야하`는 값을 문자열로 바꾸고, `미이이이이이야하`는 문자열 뒤에 줄바꿈을 붙여 출력합니다.',
+    code: lines('미야아아 유후 우 야 야푸푸', '미야아아 우라 야아아아앗 이 야푸야하 유후후후후후후후후후후후 야하!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! 우', '미이이이이이야하 유후후후후후후후후후후후후 유후 야하!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! 우이 야앗 이 미이야하 유후후후후후후 우라', '미이이야하 야아아앗 이 푸릿 야하 우라'),
+    input: '1 2 3\n',
+    result: '3-2-1, 6',
+  },
+  {
+    title: '중단과 확인',
+    text: '`푸루야! 문자열`은 그 문자열을 메시지로 남기고 멈추는 표현식이라서, match 가지나 조건식의 한쪽에 둘 수 있습니다. `푸루! 나온값 기대값`은 두 값이 다르면 둘 다 보여 주고 멈춥니다. `미야아아`에도 match 패턴을 쓸 수 있어서 `미야아아 야 야푸푸`로 한 줄을 버립니다.',
+    code: lines('우라-야하! 하아! 우', '푸루야 푸루루루루 야푸야하 우 하!', '  유후 우라 우이 우라', '  야 푸루야! 우', '하?', '하아?', '', '미야아아 야 야푸푸', '미이이야하 하아- 유후후 야푸푸', '푸루! 하아- 미이야하 야하!!!!!!! 야하!!!!!!!'),
+    input: '개수\n42\n',
+    result: '42',
+  },
 ];
 
 export const DICTIONARY: Entry[] = [
@@ -136,11 +157,17 @@ export const DICTIONARY: Entry[] = [
   { word: '이야하!', meaning: '부호 바꾸기', snippet: '이야하!' },
   { word: '우라', meaning: '변수 (글자 수로 구분)', snippet: '우라' },
   { word: '미야아아', meaning: '바인딩', snippet: '미야아아 우 야하!' },
-  { word: '미야아아 유후 우 우라', meaning: '구조 분해 (첫 원소와 나머지)', snippet: '미야아아 유후 우 우라 ' },
+  { word: '미야아아 유후 우 우라', meaning: '구조 분해 (match 패턴을 모두 쓸 수 있음)', snippet: '미야아아 유후 우 우라 ' },
   { word: '미이이야하', meaning: '정수 출력', snippet: '미이이야하 ' },
   { word: '미이이이야하', meaning: '문자 출력', snippet: '미이이이야하 ' },
   { word: '미이이이이야하', meaning: '문자열 출력 (코드 포인트 리스트)', snippet: '미이이이이야하 ' },
+  { word: '미이이이이이야하', meaning: '문자열 출력하고 줄바꿈', snippet: '미이이이이이야하 ' },
+  { word: '미이야하', meaning: '값을 문자열로 (미이이야하가 출력할 모양)', snippet: '미이야하 ' },
   { word: '야푸', meaning: '입력에서 문자 하나 읽기', snippet: '야푸' },
+  { word: '야푸푸', meaning: '한 줄 읽기 ([줄], 입력이 끝나면 우이)', snippet: '야푸푸' },
+  { word: '야푸푸푸', meaning: '남은 줄 전체 읽기 (줄 리스트)', snippet: '야푸푸푸' },
+  { word: '야푸푸푸푸', meaning: '명령줄 인자 (문자열 리스트)', snippet: '야푸푸푸푸' },
+  { word: '야푸야하', meaning: '문자열을 정수로 ([정수], 아니면 우이)', snippet: '야푸야하 ' },
   { word: '푸릿', meaning: '더하기', snippet: '푸릿 ' },
   { word: '푸리릿', meaning: '빼기', snippet: '푸리릿 ' },
   { word: '푸리리릿', meaning: '곱하기', snippet: '푸리리릿 ' },
@@ -164,6 +191,8 @@ export const DICTIONARY: Entry[] = [
   { word: '우-', meaning: '변수에 담긴 함수 호출', snippet: '우- ' },
   { word: '우라-야하! 우 하! 하?', meaning: '익명 함수', snippet: '우라-야하! 우 하! 푸루야 우 하?' },
   { word: '푸루야', meaning: '값 반환', snippet: '푸루야 ' },
+  { word: '푸루야!', meaning: '메시지를 남기고 멈추기', snippet: '푸루야! ' },
+  { word: '푸루!', meaning: '두 값이 같은지 확인 (다르면 멈춤)', snippet: '푸루! ' },
   { word: '우이', meaning: '빈 리스트', snippet: '우이' },
   { word: '유후', meaning: '리스트 앞에 원소 붙이기 (cons)', snippet: '유후 ' },
   { word: '유후후', meaning: '첫 원소 (head)', snippet: '유후후 ' },
@@ -175,6 +204,8 @@ export const DICTIONARY: Entry[] = [
   { word: '유후후후후후후후후', meaning: '앞에서 N개 (take)', snippet: '유후후후후후후후후 ' },
   { word: '유후후후후후후후후후', meaning: '앞에서 N개 제외 (drop)', snippet: '유후후후후후후후후후 ' },
   { word: '유후후후후후후후후후후', meaning: '같은 위치의 원소끼리 쌍 만들기 (zip)', snippet: '유후후후후후후후후후후 ' },
+  { word: '유후후후후후후후후후후후', meaning: '구분값으로 나누기 (split)', snippet: '유후후후후후후후후후후후 ' },
+  { word: '유후후후후후후후후후후후후', meaning: '구분을 넣어 잇기 (join)', snippet: '유후후후후후후후후후후후후 ' },
   { word: '야앗', meaning: '모든 원소에 함수 적용 (map)', snippet: '야앗 ' },
   { word: '야아앗', meaning: '술어가 참인 원소만 남기기 (filter)', snippet: '야아앗 ' },
   { word: '야아아앗', meaning: '왼쪽부터 접기 (fold)', snippet: '야아아앗 ' },

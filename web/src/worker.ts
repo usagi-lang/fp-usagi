@@ -18,6 +18,7 @@ const reply = (message: Reply) => postMessage(message);
 addEventListener('message', (event: MessageEvent<Request>) => {
   const { source, input } = event.data;
   const chars = [...input].map((c) => c.codePointAt(0)!);
+  let next = 0;
   const started = performance.now();
   let pending = '';
   let total = 0;
@@ -33,7 +34,8 @@ addEventListener('message', (event: MessageEvent<Request>) => {
         pending += text;
         if (pending.length > 2048) flush();
       },
-      read: () => chars.shift() ?? -1,
+      read: () => (next < chars.length ? chars[next++] : -1),
+      args: [],
       warn: ({ message, pos }) => {
         flush();
         reply({ kind: 'warn', message, pos });
