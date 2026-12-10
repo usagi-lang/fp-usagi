@@ -12,7 +12,7 @@ const LIST: Omit<Example, 'source'>[] = [
   { id: 'list', title: '리스트와 map · filter · fold', input: '' },
   { id: 'primes', title: '소수 거르기', input: '' },
   { id: 'sort', title: '삽입 정렬 (구조 분해)', input: '' },
-  { id: 'calc', title: '식 계산기 (아톰 · match)', input: '' },
+  { id: 'calc', title: '식 계산기 (아톰 생성자 · match)', input: '' },
   { id: 'words', title: '단어 정렬 (리스트 함수)', input: '' },
   { id: 'closure-list', title: '함수로 만든 리스트', input: '' },
   { id: 'fizzbuzz', title: '피즈버즈', input: '' },

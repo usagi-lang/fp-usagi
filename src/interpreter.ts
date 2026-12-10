@@ -18,7 +18,7 @@ type Env = { slot: number; value: Value; next: Env } | null;
 type Scope = { table: Map<number, Closure>; parent: Scope | null };
 export type Closure = { kind: 'closure'; name: string; params: number[]; body: Node[]; env: Env; scope: Scope };
 export type Composed = { kind: 'composed'; name: string; first: Func; then: Func };
-export type Builtin = { kind: 'builtin'; name: string; ops: Keyword[]; arity: number; bound: Value[]; at: Token };
+export type Builtin = { kind: 'builtin'; name: string; ops: Keyword[]; arity: number; bound: Value[]; at: Token; tag?: Atom };
 export type Flipped = { kind: 'flipped'; name: string; fn: Func; bound: Value[] };
 export type Func = Closure | Composed | Builtin | Flipped;
 export type List = { kind: 'cons'; head: Value; tail: List } | { kind: 'empty' };
@@ -150,7 +150,8 @@ export class Session {
       }
       if (node.kind === 'lambda') throw new UsagiError('익명 함수만 덩그러니 있네... 변수에 바인딩하거나 인자로 넘기면 돼', node);
       const word = node.word;
-      if (word.kind === 'funcCall' || word.kind === 'varCall') {
+      if (word.kind === 'funcCall' || word.kind === 'varCall' || word.kind === 'tag') {
+        this.unused(node);
         cur.i--;
         this.expr(cur, env, scope, true);
         continue;
@@ -179,7 +180,7 @@ export class Session {
         const outcome = this.condition(node, cur, env, scope);
         if (outcome) return outcome;
       } else if (this.isStatementOperator(keyword)) {
-        this.unused(node, keyword);
+        this.unused(node);
         cur.i--;
         this.expr(cur, env, scope, true);
       } else {
@@ -218,7 +219,8 @@ export class Session {
     if (node.kind === 'block' || node.kind === 'func') return;
     if (node.kind === 'lambda') throw new UsagiError('익명 함수만 덩그러니 있네... 변수에 바인딩하거나 인자로 넘기면 돼', node);
     const word = node.word;
-    if (word.kind === 'funcCall' || word.kind === 'varCall') {
+    if (word.kind === 'funcCall' || word.kind === 'varCall' || word.kind === 'tag') {
+      this.unused(node);
       cur.i--;
       this.expr(cur, env, scope, false);
       return;
@@ -243,7 +245,7 @@ export class Session {
       if (!cur.nodes[cur.i]) throw new UsagiError('조건문 다음에 할 일이 없네! 실행할 문이나 블록을 써 보자', node);
       this.skip(cur, env, scope);
     } else if (this.isStatementOperator(keyword)) {
-      this.unused(node, keyword);
+      this.unused(node);
       cur.i--;
       this.expr(cur, env, scope, false);
     } else {
@@ -272,7 +274,7 @@ export class Session {
       }
       if (word.kind === 'keyword' && word.keyword === 'match') {
         cur.i++;
-        const arm = this.pick(node, this.expr(cur, env, scope, true), this.arms(node, cur), env);
+        const arm = this.pick(node, this.expr(cur, env, scope, true), this.arms(node, cur), env, scope);
         const outcome = this.tail(arm.cur, arm.env, scope);
         this.finished(arm.cur);
         return outcome;
@@ -302,6 +304,10 @@ export class Session {
         return word.value;
       case 'atom':
         return { kind: 'atom', index: word.index };
+      case 'tag': {
+        const value = this.expr(cur, env, scope, live);
+        return live ? this.build([{ kind: 'atom', index: word.index }, value]) : 0n;
+      }
       case 'variable': {
         if (!live) return 0n;
         const value = this.lookup(env, word.slot);
@@ -327,6 +333,7 @@ export class Session {
           return live ? fn : 0n;
         }
         if (word.keyword === 'match') return this.match(node, cur, env, scope, live);
+        if (word.keyword === 'guard') throw this.misplaced(node);
         if (COMPARISONS.has(word.keyword)) return this.choose(node, cur, env, scope, live);
         const arity = OPERATORS.get(word.keyword);
         if (arity === undefined) break;
@@ -357,10 +364,15 @@ export class Session {
       }
       return { kind: 'builtin', name: names.join(' '), ops, arity: 2, bound: [], at: node };
     }
+    if (node?.kind === 'token' && word?.kind === 'tag') {
+      cur.i++;
+      const name = this.words.atomName(word.index) + this.words.lang.FunctionCallSuffix;
+      return { kind: 'builtin', name, ops: [], arity: 1, bound: [], at: node, tag: { kind: 'atom', index: word.index } };
+    }
     const arity = word?.kind === 'keyword' ? OPERATORS.get(word.keyword) : undefined;
     if (node?.kind !== 'token' || word?.kind !== 'keyword' || !arity) {
       const hint = word?.kind === 'number' ? `. 음수라면 '${at.text}${(node as Token).text}'처럼 붙여 쓰면 돼` : '';
-      throw new UsagiError(`'${at.text}' 다음엔 인자를 받는 키워드가 와야 한대${hint}`, node ?? at);
+      throw new UsagiError(`'${at.text}' 다음엔 인자를 받는 키워드나 생성자가 와야 한대${hint}`, node ?? at);
     }
     cur.i++;
     return { kind: 'builtin', name: node.text, ops: [word.keyword], arity, bound: [], at: node };
@@ -368,6 +380,7 @@ export class Session {
 
   private apply(fn: Builtin, args: Value[]): Value {
     const values = [...fn.bound, ...args];
+    if (fn.tag) return this.build([fn.tag, values[0]]);
     if (COMPARISONS.has(fn.ops[0])) return fn.ops.some((op) => this.compare(op, values[0], values[1], fn.at)) ? 1n : 0n;
     return this.operate(fn.ops[0], values, fn.at);
   }
@@ -383,7 +396,7 @@ export class Session {
     const value = this.expr(cur, env, scope, live);
     const arms = this.arms(at, cur);
     if (!live) return 0n;
-    const arm = this.pick(at, value, arms, env);
+    const arm = this.pick(at, value, arms, env, scope);
     const result = this.expr(arm.cur, arm.env, scope, true);
     this.finished(arm.cur);
     return result;
@@ -395,8 +408,8 @@ export class Session {
     if (block?.kind !== 'block') throw new UsagiError(`'${at.text}' 다음엔 값 하나와 '${BlockStart}' … '${BlockEnd}' 블록이 와야 한대!`, block ?? at);
     cur.i++;
     const [first] = block.body;
-    if (!first) throw new UsagiError('가지가 하나도 없네! 패턴과 값을 한 줄에 하나씩 써 보자', block);
-    if (first.line === block.line) throw new UsagiError(`가지는 '${BlockStart}' 다음 줄부터 한 줄에 하나씩 써 보자`, first);
+    if (!first) throw new UsagiError('분기가 하나도 없네! 패턴과 값을 한 줄에 하나씩 써 보자', block);
+    if (first.line === block.line) throw new UsagiError(`분기는 '${BlockStart}' 다음 줄부터 한 줄에 하나씩 써 보자`, first);
     const base = first.kind === 'token' ? first.indent : first.col;
     const arms: Node[][] = [];
     for (const node of block.body) {
@@ -406,30 +419,44 @@ export class Session {
     return arms;
   }
 
-  private pick(at: Token, value: Value, arms: Node[][], env: Env): Arm {
+  private pick(at: Token, value: Value, arms: Node[][], env: Env, scope: Scope): Arm {
     for (const nodes of arms) {
       const cur = { nodes, i: 0 };
       const shape = this.shape(cur, at, []);
       const bound = this.fits(shape, value, env);
-      if (bound === undefined) continue;
-      if (cur.i >= nodes.length) throw new UsagiError('가지에 결과가 없네! 패턴 다음에 값을 써 보자', nodes[0]);
+      if (bound === undefined || !this.guard(cur, bound, scope)) continue;
+      if (cur.i >= nodes.length) throw new UsagiError('분기에 결과가 없네! 패턴 다음에 값을 써 보자', nodes[0]);
       return { cur, env: bound };
     }
-    throw new UsagiError(`맞는 가지가 없네... ${this.show(value)} 말이야! 마지막 가지를 '${this.words.lang.Wildcard}'로 두면 돼`, at);
+    throw new UsagiError(`맞는 분기가 없네... ${this.show(value)} 말이야! 마지막 분기를 '${this.words.lang.Wildcard}'로 두면 돼`, at);
+  }
+
+  private guard(cur: Cursor, env: Env, scope: Scope): boolean {
+    const node = cur.nodes[cur.i];
+    if (node?.kind !== 'token' || node.word.kind !== 'keyword' || node.word.keyword !== 'guard') return true;
+    cur.i++;
+    const first = cur.nodes[cur.i];
+    if (first?.kind !== 'token' || !this.isComparison(first)) throw new UsagiError(`'${node.text}' 다음엔 비교 연산자와 두 값이 와야 한대!`, node);
+    cur.i++;
+    return this.test(first, cur, env, scope, true);
   }
 
   private finished(cur: Cursor): void {
     const rest = cur.nodes[cur.i];
-    if (rest) throw new UsagiError('가지 하나에 값이 더 있네! 가지는 한 줄에 하나씩 써 보자', rest);
+    if (rest) throw new UsagiError('분기 하나에 값이 더 있네! 분기는 한 줄에 하나씩 써 보자', rest);
   }
 
-  private shape(cur: Cursor, at: Token, slots: number[], whole = '가지가'): Shape {
+  private shape(cur: Cursor, at: Token, slots: number[], whole = '분기가'): Shape {
     const node = cur.nodes[cur.i++];
     if (!node) throw new UsagiError(`패턴이 와야 하는데 ${whole} 끝나 버렸어!`, cur.nodes[cur.nodes.length - 1] ?? at);
     const word = node.kind === 'token' ? node.word : null;
     if (node.kind === 'token' && word) {
       if (word.kind === 'number') return { kind: 'value', value: word.value };
       if (word.kind === 'atom') return { kind: 'value', value: { kind: 'atom', index: word.index } };
+      if (word.kind === 'tag') {
+        const payload = this.shape(cur, at, slots, whole);
+        return { kind: 'cons', head: { kind: 'value', value: { kind: 'atom', index: word.index } }, tail: { kind: 'cons', head: payload, tail: { kind: 'value', value: EMPTY } } };
+      }
       if (word.kind === 'variable') {
         if (slots.includes(word.slot)) throw new UsagiError(`'${node.text}'와 글자 수가 같은 변수가 이미 있네!`, node);
         slots.push(word.slot);
@@ -440,7 +467,7 @@ export class Session {
       if (word.kind === 'keyword' && word.keyword === 'cons') return { kind: 'cons', head: this.shape(cur, at, slots, whole), tail: this.shape(cur, at, slots, whole) };
     }
     const shown = node.kind === 'token' ? `'${node.text}'... ` : '';
-    throw new UsagiError(`${shown}패턴에는 정수, 아톰, '${this.words.lang.Empty}', '${this.words.lang.Cons} 패턴 패턴', 변수, '${this.words.lang.Wildcard}'만 쓸 수 있대!`, node);
+    throw new UsagiError(`${shown}패턴에는 정수, 아톰, 생성자, '${this.words.lang.Empty}', '${this.words.lang.Cons} 패턴 패턴', 변수, '${this.words.lang.Wildcard}'만 쓸 수 있대!`, node);
   }
 
   private fits(shape: Shape, value: Value, env: Env): Env | undefined {
@@ -758,8 +785,10 @@ export class Session {
     this.io.warn?.(warning(`'${at.text}'가 ${next.line}줄의 '${next.text}'까지 인자로 가져간 것 같아. 인자를 빠뜨린 게 아니라면 ${next.line}줄을 더 들여 쓰면 돼`, at));
   }
 
-  private unused(token: Token, keyword: Keyword): void {
-    if (!VALUES.has(keyword) || this.warned.has(token)) return;
+  private unused(token: Token): void {
+    const word = token.word;
+    const pure = word.kind === 'tag' || (word.kind === 'keyword' && VALUES.has(word.keyword));
+    if (!pure || this.warned.has(token)) return;
     this.warned.add(token);
     const { Return, Print } = this.words.lang;
     this.io.warn?.(warning(`결과를 아무도 안 쓰는 것 같아. '${token.text}' 말이야! 반환하려면 앞에 '${Return}'를, 출력하려면 '${Print}'를 붙이면 돼`, token));
@@ -926,6 +955,9 @@ export class Session {
   }
 
   private misplaced(token: Token): UsagiError {
+    if (token.word.kind === 'keyword' && token.word.keyword === 'guard') {
+      return new UsagiError(`'${token.text}'는 match 분기에서 패턴 다음에만 쓸 수 있대!`, token);
+    }
     if (token.word.kind === 'unknown') return new UsagiError(`'${token.text}'... 우사기는 그런 말 안 하잖아!`, token);
     return new UsagiError(`'${token.text}'만 덩그러니 있네...`, token);
   }
