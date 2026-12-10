@@ -236,6 +236,65 @@ describe('함수', () => {
   });
 });
 
+describe('깊은 재귀', () => {
+  const sum = lines('우라-야하! 하아! 우', '푸루 우 야하 푸루야 야하', '푸루야 푸릿 우 하아- 푸리릿 우 야하!', '하아?');
+
+  test('꼬리 호출이 아닌 재귀도 10만 단계까지 들어간다', () => {
+    assert.equal(exec(sum + `미이이야하 하아- ${encodeNumber(100000n)}`), '5000050000\n');
+  });
+
+  test('직접 짠 map도 10만 개 리스트를 다룬다', () => {
+    const source = lines('우라-야하! 하아! 우', '푸루야 푸루루루루 우 하!', '  우이 우이', '  유후 우라 우라라 유후 푸릿 우라 야하! 하아- 우라라', '하?', '하아?', `미야아아 우 하아- 유후후후후 야하! ${encodeNumber(100000n)}`, '미이이야하 유후후후후후 우', '미이이야하 유후후 우');
+    assert.equal(exec(source), lines('100000', '2'));
+  });
+
+  test('리스트 함수에 넘긴 함수 안에서도 깊이 들어간다', () => {
+    assert.equal(exec(sum + `미이이야하 야앗 하아 유후 ${encodeNumber(100000n)} 유후 야하!!! 우이`), '[5000050000, 6]\n');
+  });
+
+  test('match, 가드, 파이프, 합성, 뒤집기를 거쳐도 깊이 들어간다', () => {
+    const source = lines(
+      '우라-야하! 하아! 우',
+      '미야아아 우라 후으으으응 이 푸리릿',
+      '푸루야 푸루루루루 우 하!',
+      '  야하 야하',
+      '  야 야? 푸루루 우 야하 우',
+      '  야 푸릿 야하! 후으으응 우라- 야하! 우 후으응 하아 후응 이 푸릿 야하',
+      '하?',
+      '하아?',
+      `미이이야하 하아- ${encodeNumber(100000n)}`,
+    );
+    assert.equal(exec(source), '100000\n');
+  });
+
+  test('모듈에서 가져온 함수도 깊이 들어간다', () => {
+    const { text } = project(`미야아아 우 야푸푸푸푸푸 우라랏\n미이이야하 우- ${encodeNumber(100000n)}\n`, { '우라랏.yaha': sum + '푸루야 하아\n' });
+    assert.equal(text, '5000050000\n');
+  });
+
+  test('50만 단계를 넘으면 그 호출을 가리키며 멈춘다', () => {
+    assert.throws(
+      () => exec(sum + `미이이야하 하아- ${encodeNumber(500000n)}`),
+      (err: unknown) => err instanceof UsagiError && err.message.includes('함수 호출이 50만 단계를 넘었대!') && err.pos?.line === 3 && err.pos.col === 10,
+    );
+    assert.equal(exec(sum + `미이이야하 하아- ${encodeNumber(499999n)}`), `${499999n * 500000n / 2n}\n`);
+  });
+
+  test('깊이 겹친 값을 출력하다 넘치면 알려 준다', () => {
+    const source = lines(`미야아아 우 야아아앗 우라-야하! 우 우라 하! 푸루야 유후 우 우이 하? 우이 유후후후후 야하! ${encodeNumber(200000n)}`, '미이이야하 유후후후후후 우', '미이이야하 우');
+    fails(source, '값이나 식이 너무 깊이 겹쳐 있대!');
+  });
+
+  test('깊이 멈춘 뒤에도 세션은 처음부터 다시 센다', () => {
+    const { out, io: handle } = io('');
+    const session = new Session(handle);
+    session.run(sum);
+    assert.throws(() => session.run(`미이이야하 하아- ${encodeNumber(600000n)}`), (err: unknown) => err instanceof UsagiError && err.message.includes('50만 단계'));
+    session.run(`미이이야하 하아- ${encodeNumber(400000n)}`);
+    assert.equal(out.text, `${400000n * 400001n / 2n}\n`);
+  });
+});
+
 describe('목록', () => {
   const list = (...items: number[]) => items.reduceRight((rest, n) => `유후 ${encodeNumber(BigInt(n))} ${rest}`, '우이');
 
@@ -519,7 +578,7 @@ describe('오류', () => {
     const source = lines('우라-야하! 하아! 우', '푸루 우 야하 푸루야 야하', '푸루야 푸릿 야하! 하아- 푸리릿 우 야하!', '하아?', `미이이야하 하아- ${encodeNumber(1000000n)}`);
     assert.throws(
       () => exec(source),
-      (err: unknown) => err instanceof UsagiError && err.message.includes('너무 깊이') && err.message.includes('꼬리 호출') && err.pos?.line === 3 && err.pos.col === 12,
+      (err: unknown) => err instanceof UsagiError && err.message.includes('너무 깊이') && err.message.includes('꼬리 호출로 바꾸면 깊이 제한이 없어') && err.pos?.line === 3 && err.pos.col === 12,
     );
   });
   test('목록 함수 안의 깊은 재귀도 자리를 가리킨다', () => {
