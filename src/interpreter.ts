@@ -11,6 +11,8 @@ export type IO = {
   write(text: string): void;
   read(): number;
   args?: string[];
+  load?(file: string): string | null;
+  missing?: string;
   warn?(warning: Warning): void;
 };
 
@@ -47,6 +49,7 @@ const OPERATORS = new Map<Keyword, number>([
   ['readLine', 0],
   ['readLines', 0],
   ['arguments', 0],
+  ['import', 1],
   ['show', 1],
   ['parse', 1],
   ['crash', 1],
@@ -104,6 +107,8 @@ export class Session {
   private env: Env = null;
   private scope: Scope | null = null;
   private warned = new Set<Token>();
+  private modules = new Map<number, Value>();
+  private loading: number[] = [];
 
   constructor(io: IO) {
     this.io = io;
@@ -505,6 +510,8 @@ export class Session {
       }
       case 'arguments':
         return this.build((this.io.args ?? []).map((arg) => this.string(arg)));
+      case 'import':
+        return this.import(args[0], at);
       case 'show':
         return this.string(this.show(args[0]));
       case 'parse':
@@ -940,6 +947,30 @@ export class Session {
 
   private unbound(token: Token, slot: number): UsagiError {
     return new UsagiError(`'${token.text}'... 처음 보는 변수래! 글자 수가 ${slot}인 변수는 정의되지 않았어`, token);
+  }
+
+  private import(name: Value, at: Token): Value {
+    if (!this.isAtom(name)) throw new UsagiError(`'${at.text}'에는 모듈 이름인 아톰이 와야 하는데 ${this.kind(name)} 왔네!`, at);
+    const done = this.modules.get(name.index);
+    if (done !== undefined) return done;
+    const start = this.loading.indexOf(name.index);
+    if (start >= 0) {
+      const chain = [...this.loading.slice(start), name.index].map((index) => this.words.atomName(index)).join(' → ');
+      throw new UsagiError(`모듈을 불러오는 순서가 돌고 있대! ${chain} 말이야!`, at);
+    }
+    const file = `${this.words.atomName(name.index)}.yaha`;
+    const source = this.io.load?.(file) ?? null;
+    if (source === null) throw new UsagiError(`'${file}' 파일이 없대! ${this.io.missing ?? '실행한 파일과 같은 폴더에 두면 돼'}`, at);
+    this.loading.push(name.index);
+    try {
+      const nodes = parse(source, this.words, file);
+      const outcome = this.sequence({ nodes, i: 0 }, null, this.hoist(nodes, null, null));
+      const value = outcome.kind === 'return' ? outcome.value : outcome.kind === 'tail' ? this.call(outcome.fn, outcome.args) : 0n;
+      this.modules.set(name.index, value);
+      return value;
+    } finally {
+      this.loading.pop();
+    }
   }
 
   private tooDeep(): string {

@@ -18,7 +18,7 @@ export class Runner {
     return this.worker !== null;
   }
 
-  run(source: string, input: string, handlers: Handlers): void {
+  run(source: string, input: string, modules: [string, string][], handlers: Handlers): void {
     this.stop();
     const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
     this.worker = worker;
@@ -38,7 +38,7 @@ export class Runner {
       this.stop();
       handlers.error(event.message || '실행기를 띄우지 못했습니다.', 0);
     });
-    worker.postMessage({ source, input } satisfies Request);
+    worker.postMessage({ source, input, modules } satisfies Request);
   }
 
   stop(): void {

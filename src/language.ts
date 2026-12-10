@@ -10,6 +10,7 @@ export type Language = {
   ReadLine: string;
   ReadLines: string;
   Arguments: string;
+  Import: string;
   Parse: string;
   Equal: string;
   Less: string;
@@ -79,6 +80,7 @@ export const LANGUAGE: Language = {
   ReadLine: '야푸푸',
   ReadLines: '야푸푸푸',
   Arguments: '야푸푸푸푸',
+  Import: '야푸푸푸푸푸',
   Parse: '야푸야하',
   Equal: '푸루',
   Less: '푸루루',

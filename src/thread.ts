@@ -1,11 +1,12 @@
-import { readSync } from 'node:fs';
+import { readFileSync, readSync } from 'node:fs';
+import { join } from 'node:path';
 import { parentPort, workerData } from 'node:worker_threads';
 import { Session } from './interpreter.ts';
 import type { IO } from './interpreter.ts';
 import { UsagiError } from './error.ts';
 
 export type Options = { interactive: boolean; tty: boolean };
-export type Job = { source: string; args?: string[] };
+export type Job = { source: string; args?: string[]; dir?: string };
 export type Reply =
   | { kind: 'out'; text: string }
   | { kind: 'warn'; message: string }
@@ -40,6 +41,16 @@ const { interactive, tty } = workerData as Options;
 const reply = (message: Reply) => port.postMessage(message);
 const stdin = interactive ? () => -1 : stdinReader();
 let pending = '';
+let folder = process.cwd();
+
+function load(file: string): string | null {
+  try {
+    return readFileSync(join(folder, file), 'utf8');
+  } catch (err) {
+    if ((err as { code?: string }).code === 'ENOENT') return null;
+    throw err;
+  }
+}
 
 const flush = () => {
   if (pending) reply({ kind: 'out', text: pending });
@@ -55,6 +66,8 @@ const io: IO = {
     flush();
     return stdin();
   },
+  load,
+  missing: interactive ? '현재 폴더에 두면 돼' : undefined,
   warn: ({ message }) => {
     flush();
     reply({ kind: 'warn', message });
@@ -62,8 +75,9 @@ const io: IO = {
 };
 const session = new Session(io);
 
-port.on('message', ({ source, args = [] }: Job) => {
+port.on('message', ({ source, args = [], dir }: Job) => {
   io.args = args;
+  if (dir) folder = dir;
   try {
     session.run(source);
     flush();

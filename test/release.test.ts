@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { run } from '../src/interpreter.ts';
 import { LANGUAGE } from '../src/language.ts';
 import type { Language } from '../src/language.ts';
@@ -11,39 +11,59 @@ import pkg from '../package.json' with { type: 'json' };
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const readme = read('README.md');
 const changelog = read('CHANGELOG.md');
-const examples = readdirSync(new URL('../examples/', import.meta.url)).filter((name) => name.endsWith('.yaha'));
+const examples = readdirSync(new URL('../examples/', import.meta.url), { withFileTypes: true })
+  .filter((entry) => (entry.isDirectory() ? existsSync(new URL(`../examples/${entry.name}/main.yaha`, import.meta.url)) : entry.name.endsWith('.yaha')))
+  .map((entry) => (entry.isDirectory() ? `${entry.name}/` : entry.name));
+const id = (name: string) => name.replace(/\.yaha$|\/$/, '');
+
+type Files = Record<string, string>;
+
+function program(name: string): { source: string; files: Files } {
+  if (!name.endsWith('/')) return { source: read(`examples/${name}`), files: {} };
+  const files: Files = {};
+  for (const file of readdirSync(new URL(`../examples/${name}`, import.meta.url))) files[file] = read(`examples/${name}${file}`);
+  return { source: files['main.yaha'], files };
+}
 
 const FRAGMENTS = new Set<keyof Language>([
   'Number', 'Negative', 'AtomSuffix', 'FunctionPrefix', 'FunctionUnit', 'FunctionDeclSuffix', 'FunctionEndSuffix', 'FunctionCallSuffix',
 ]);
 const KEYWORDS = (Object.keys(LANGUAGE) as (keyof Language)[]).filter((field) => !FRAGMENTS.has(field)).map((field) => LANGUAGE[field]);
 
-function output(source: string, input = ''): string {
+function output(source: string, input = '', files: Files = {}): string {
   const chars = [...input].map((c) => c.codePointAt(0)!);
   let next = 0;
   let text = '';
-  run(source, { write: (chunk) => { text += chunk; }, read: () => (next < chars.length ? chars[next++] : -1) });
+  run(source, { write: (chunk) => { text += chunk; }, read: () => (next < chars.length ? chars[next++] : -1), load: (file) => files[file] ?? null });
   return text;
 }
 
-const shown = (source: string, input = '') => output(source, input).trimEnd().split('\n').join(', ');
+const shown = (source: string, input = '', files: Files = {}) => output(source, input, files).trimEnd().split('\n').join(', ');
+const modules = (list: { name: string; code: string }[] = []): Files => Object.fromEntries(list.map((module) => [module.name, module.code]));
 const RESULT = /^(?:입력 `([^`]*)` )?→ (.+)$/;
 const unescape = (text: string) => text.replace(/\\n/g, '\n');
 const words = (text: string) => new Set(text.split(/\s+/).filter(Boolean));
 const codeSpans = (text: string) => [...text.matchAll(/`([^`\n]+)`/g)].map((m) => m[1]);
 
-type Fence = { lang: string; code: string; after: string };
+type Fence = { lang: string; code: string; after: string; files: Files };
 
 function fences(text: string): Fence[] {
   const lines = text.split('\n');
   const found: Fence[] = [];
+  let files: Files = {};
   for (let k = 0; k < lines.length; k++) {
     const open = lines[k].match(/^```(\S*)$/);
     if (!open) continue;
     const start = k + 1;
     while (k + 1 < lines.length && lines[++k] !== '```');
+    const code = lines.slice(start, k).join('\n') + '\n';
+    if (open[1].endsWith('.yaha')) {
+      files[open[1]] = code;
+      continue;
+    }
     const after = lines.slice(k + 1).find((line) => line.trim()) ?? '';
-    found.push({ lang: open[1], code: lines.slice(start, k).join('\n') + '\n', after });
+    found.push({ lang: open[1], code, after, files });
+    files = {};
   }
   return found;
 }
@@ -79,15 +99,15 @@ describe('문서', () => {
   });
 
   test('둘러보기에 적힌 결과가 실제 출력과 같다', () => {
-    for (const item of TOUR) assert.equal(shown(item.code, item.input), item.result, item.title);
+    for (const item of TOUR) assert.equal(shown(item.code, item.input, modules(item.modules)), item.result, item.title);
   });
 
   test('README 코드에 적힌 결과가 실제 출력과 같다', () => {
     const samples = fences(readme).filter((fence) => fence.lang === '' && RESULT.test(fence.after));
     assert.ok(samples.length > 0);
-    for (const { code, after } of samples) {
+    for (const { code, after, files } of samples) {
       const [, input = '', result] = after.match(RESULT)!;
-      assert.equal(shown(code, unescape(input)), result.replace(/`/g, ''), code);
+      assert.equal(shown(code, unescape(input), files), result.replace(/`/g, ''), code);
     }
   });
 
@@ -116,30 +136,46 @@ describe('플레이그라운드 페이지', () => {
   });
 });
 
-function warned(source: string, input = ''): string[] {
+function warned(source: string, input = '', files: Files = {}): string[] {
   const chars = [...input].map((c) => c.codePointAt(0)!);
   let next = 0;
   const found: string[] = [];
-  run(source, { write: () => {}, read: () => (next < chars.length ? chars[next++] : -1), warn: (warning) => found.push(warning.message) });
+  run(source, {
+    write: () => {},
+    read: () => (next < chars.length ? chars[next++] : -1),
+    load: (file) => files[file] ?? null,
+    warn: (warning) => found.push(warning.message),
+  });
   return found;
 }
 
 describe('예제 목록', () => {
   test('모든 예제가 오류 없이 끝난다', () => {
-    for (const name of examples) assert.doesNotThrow(() => output(read(`examples/${name}`)), name);
+    for (const name of examples) {
+      const { source, files } = program(name);
+      assert.doesNotThrow(() => output(source, '', files), name);
+    }
   });
 
   test('예제와 문서의 코드는 경고 없이 돈다', () => {
-    for (const name of examples) assert.deepEqual(warned(read(`examples/${name}`)), [], name);
-    for (const item of TOUR) assert.deepEqual(warned(item.code, item.input), [], item.title);
-    for (const { code, after } of fences(readme).filter((fence) => fence.lang === '')) {
-      assert.deepEqual(warned(code, unescape(after.match(RESULT)?.[1] ?? '')), [], code);
+    for (const name of examples) {
+      const { source, files } = program(name);
+      assert.deepEqual(warned(source, '', files), [], name);
+      for (const [file, code] of Object.entries(files)) assert.deepEqual(warned(code, '', files), [], `${name}${file}`);
+    }
+    for (const item of TOUR) {
+      assert.deepEqual(warned(item.code, item.input, modules(item.modules)), [], item.title);
+      for (const module of item.modules ?? []) assert.deepEqual(warned(module.code), [], `${item.title} ${module.name}`);
+    }
+    for (const { code, after, files } of fences(readme).filter((fence) => fence.lang === '')) {
+      assert.deepEqual(warned(code, unescape(after.match(RESULT)?.[1] ?? ''), files), [], code);
+      for (const [file, module] of Object.entries(files)) assert.deepEqual(warned(module, '', files), [], file);
     }
   });
 
   test('모든 예제가 플레이그라운드 목록에 있다', () => {
     const list = read('web/src/examples.ts');
-    for (const name of examples) assert.ok(list.includes(`id: '${name.replace(/\.yaha$/, '')}'`), name);
+    for (const name of examples) assert.ok(list.includes(`id: '${id(name)}'`), name);
   });
 
   test('모든 예제가 README 예제 표에 있다', () => {

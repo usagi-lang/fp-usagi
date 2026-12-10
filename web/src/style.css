@@ -340,9 +340,79 @@ input {
   font-size: 0.8125rem;
 }
 
-.filename {
+.files {
+  display: flex;
+  align-items: stretch;
+  align-self: stretch;
+  min-width: 0;
+  margin-left: -0.5rem;
+}
+
+.file-list {
+  display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.file {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+
+.file-name,
+.file-close,
+.file-add {
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
   font-family: var(--font-code);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.file-name {
+  padding: 0 0.5rem;
+}
+
+.file-name:hover,
+.file-close:hover,
+.file-add:hover,
+.file-name[aria-current='true'] {
   color: var(--ink);
+}
+
+.file:has(.file-name[aria-current='true'])::after {
+  content: '';
+  position: absolute;
+  left: 0.375rem;
+  right: 0.375rem;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent-ink);
+}
+
+.file-close {
+  margin-left: -0.375rem;
+  padding: 0 0.375rem;
+  font-family: inherit;
+}
+
+.file-add {
+  flex: none;
+  padding: 0 0.625rem;
+  font-family: inherit;
+  font-size: 1rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  .file:has(.file-name[aria-current='true'])::after {
+    background: var(--accent);
+  }
 }
 
 .hint {
@@ -885,6 +955,18 @@ input {
   line-height: var(--code-lh);
 }
 
+.lesson .sample-name {
+  margin: 0 0 0.375rem;
+  color: var(--ink-3);
+  font-family: var(--font-code);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.sample + .sample-name {
+  margin-top: 1rem;
+}
+
 .sample code {
   font-size: inherit;
 }
@@ -1009,6 +1091,11 @@ input {
   .primary kbd,
   .hint {
     display: none;
+  }
+
+  .file-close {
+    margin-left: -0.5rem;
+    padding: 0 0.75rem;
   }
 }
 
