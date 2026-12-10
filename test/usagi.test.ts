@@ -275,7 +275,7 @@ describe('깊은 재귀', () => {
   test('50만 단계를 넘으면 그 호출을 가리키며 멈춘다', () => {
     assert.throws(
       () => exec(sum + `미이이야하 하아- ${encodeNumber(500000n)}`),
-      (err: unknown) => err instanceof UsagiError && err.message.includes('함수 호출이 50만 단계를 넘었대!') && err.pos?.line === 3 && err.pos.col === 10,
+      (err: unknown) => err instanceof UsagiError && err.message === "하아? 하아? (3줄 10칸) 너무 깊이 들어갔어~ 함수 호출이 50만 단계를 넘게 겹쳤대! 재귀가 끝나는지 먼저 보고, 끝나는 재귀라면 '푸루야' 바로 뒤에서 부르는 꼬리 호출로 바꾸면 돼" && err.pos?.line === 3 && err.pos.col === 10,
     );
     assert.equal(exec(sum + `미이이야하 하아- ${encodeNumber(499999n)}`), `${499999n * 500000n / 2n}\n`);
   });
@@ -578,7 +578,7 @@ describe('오류', () => {
     const source = lines('우라-야하! 하아! 우', '푸루 우 야하 푸루야 야하', '푸루야 푸릿 야하! 하아- 푸리릿 우 야하!', '하아?', `미이이야하 하아- ${encodeNumber(1000000n)}`);
     assert.throws(
       () => exec(source),
-      (err: unknown) => err instanceof UsagiError && err.message.includes('너무 깊이') && err.message.includes('꼬리 호출로 바꾸면 깊이 제한이 없어') && err.pos?.line === 3 && err.pos.col === 12,
+      (err: unknown) => err instanceof UsagiError && err.message.includes('너무 깊이') && err.message.includes('꼬리 호출로 바꾸면 돼') && err.pos?.line === 3 && err.pos.col === 12,
     );
   });
   test('목록 함수 안의 깊은 재귀도 자리를 가리킨다', () => {

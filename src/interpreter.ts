@@ -1428,7 +1428,7 @@ export class Session {
   }
 
   private tooDeep(): string {
-    return `너무 깊이 들어갔어~ 함수 호출이 ${DEPTH / 10_000}만 단계를 넘었대! 재귀가 끝나는지 보고, '${this.words.lang.Return}' 바로 뒤에서 부르는 꼬리 호출로 바꾸면 깊이 제한이 없어`;
+    return `너무 깊이 들어갔어~ 함수 호출이 ${DEPTH / 10_000}만 단계를 넘게 겹쳤대! 재귀가 끝나는지 먼저 보고, 끝나는 재귀라면 '${this.words.lang.Return}' 바로 뒤에서 부르는 꼬리 호출로 바꾸면 돼`;
   }
 
   private misplaced(token: Token): UsagiError {
