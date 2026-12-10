@@ -3,7 +3,7 @@ import type { Language } from './language.ts';
 export type Keyword =
   | 'print' | 'charPrint' | 'textPrint' | 'linePrint' | 'show'
   | 'input' | 'readLine' | 'readLines' | 'arguments' | 'parse'
-  | 'equal' | 'less' | 'greater' | 'match' | 'wildcard'
+  | 'equal' | 'less' | 'greater' | 'match' | 'wildcard' | 'guard'
   | 'isInteger' | 'isList' | 'isAtom' | 'isFunction'
   | 'add' | 'subtract' | 'multiply' | 'divide' | 'remainder'
   | 'return' | 'crash' | 'check' | 'blockStart' | 'blockEnd' | 'functionStart' | 'assignment'
@@ -16,6 +16,7 @@ export type Word =
   | { kind: 'keyword'; keyword: Keyword }
   | { kind: 'number'; value: bigint }
   | { kind: 'atom'; index: number }
+  | { kind: 'tag'; index: number }
   | { kind: 'variable'; slot: number }
   | { kind: 'varCall'; slot: number }
   | { kind: 'funcDecl'; index: number }
@@ -40,6 +41,7 @@ const KEYWORDS: [keyof Language, Keyword][] = [
   ['Greater', 'greater'],
   ['Match', 'match'],
   ['Wildcard', 'wildcard'],
+  ['Guard', 'guard'],
   ['IsInteger', 'isInteger'],
   ['IsList', 'isList'],
   ['IsAtom', 'isAtom'],
@@ -124,8 +126,11 @@ export class Words {
     }
     const call = this.lang.FunctionCallSuffix;
     if (text.endsWith(call)) {
-      const callee = variableSlot(text.slice(0, -call.length));
-      if (callee) return { kind: 'varCall', slot: callee };
+      const callee = text.slice(0, -call.length);
+      const target = variableSlot(callee);
+      if (target) return { kind: 'varCall', slot: target };
+      const tag = callee.endsWith(atom) ? variableSlot(callee.slice(0, -atom.length)) : 0;
+      if (tag) return { kind: 'tag', index: tag };
     }
     return { kind: 'unknown' };
   }

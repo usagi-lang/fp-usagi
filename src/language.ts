@@ -16,6 +16,7 @@ export type Language = {
   Greater: string;
   Match: string;
   Wildcard: string;
+  Guard: string;
   AtomSuffix: string;
   IsInteger: string;
   IsList: string;
@@ -84,6 +85,7 @@ export const LANGUAGE: Language = {
   Greater: '푸루루루',
   Match: '푸루루루루',
   Wildcard: '야',
+  Guard: '야?',
   AtomSuffix: '랏',
   IsInteger: '야하?',
   IsList: '우이?',
