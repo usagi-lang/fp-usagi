@@ -1,4 +1,4 @@
-export type TourItem = { title: string; text: string; code: string; result: string; input?: string };
+export type TourItem = { title: string; text: string; code: string; result: string; input?: string; modules?: { name: string; code: string }[] };
 export type Entry = { word: string; meaning: string; snippet: string };
 
 const lines = (...rows: string[]) => rows.join('\n') + '\n';
@@ -156,6 +156,13 @@ export const TOUR: TourItem[] = [
     input: '개수\n42\n',
     result: '42',
   },
+  {
+    title: '모듈',
+    text: '`야푸푸푸푸푸 아톰`은 아톰 이름의 파일(`우라랏`이면 `우라랏.yaha`)을 실행하고, 그 파일 맨 위에서 `푸루야`로 반환한 값을 돌려줍니다. 보통 함수 리스트를 반환하고 받는 쪽에서 구조 분해로 나눠 씁니다. 모듈은 처음 불러올 때 한 번만 실행되고, 불러온 쪽의 변수와 함수는 보지 못합니다. 편집기 위의 `+`로 모듈 파일을 더할 수 있습니다.',
+    modules: [{ name: '우라랏.yaha', code: lines('우라-야하! 하아! 우', '푸루야 푸리리릿 우 우', '하아?', '', '우라-야하! 하아아! 우', '푸루야 푸릿 우 야하!', '하아아?', '', '푸루야 유후 하아 유후 하아아 우이') }],
+    code: lines('미야아아 유후 우 유후 우라 우이 야푸푸푸푸푸 우라랏', '미이이야하 우- 야하!!!!', '미이이야하 우라- 야하!!!!', '미이이야하 야앗 우 유후후후후 야하! 야하!!!'),
+    result: '16, 5, [1, 4, 9]',
+  },
 ];
 
 export const DICTIONARY: Entry[] = [
@@ -173,6 +180,7 @@ export const DICTIONARY: Entry[] = [
   { word: '야푸푸', meaning: '한 줄 읽기 ([줄], 입력이 끝나면 우이)', snippet: '야푸푸' },
   { word: '야푸푸푸', meaning: '남은 줄 전체 읽기 (줄 리스트)', snippet: '야푸푸푸' },
   { word: '야푸푸푸푸', meaning: '명령줄 인자 (문자열 리스트)', snippet: '야푸푸푸푸' },
+  { word: '야푸푸푸푸푸', meaning: '모듈 불러오기 (아톰 이름의 .yaha 파일이 반환한 값)', snippet: '야푸푸푸푸푸 ' },
   { word: '야푸야하', meaning: '문자열을 정수로 ([정수], 아니면 우이)', snippet: '야푸야하 ' },
   { word: '푸릿', meaning: '더하기', snippet: '푸릿 ' },
   { word: '푸리릿', meaning: '빼기', snippet: '푸리릿 ' },

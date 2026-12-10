@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
-import { extname } from 'node:path';
+import { dirname, extname, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { Worker } from 'node:worker_threads';
 import { encodeNumber, encodeText } from './encode.ts';
@@ -14,7 +14,7 @@ const USAGE = `우사기랭 ${pkg.version} — 우라-야하!
 
 사용법:
   ura <파일.yaha> [인자…]  프로그램 실행 (인자는 '야푸푸푸푸'로 받음)
-  ura                      REPL (빈 줄: 실행, :exit: 끝)
+  ura                      REPL (빈 줄: 실행, :exit: 끝, 모듈은 현재 폴더에서 읽음)
   ura num <정수>           정수를 우사기랭 표현식으로 바꿔줌
   ura encode [문자열]      문자열을 출력하는 프로그램을 만들어줌 (문자열이 없으면 표준 입력을 읽음)
   ura --version            버전 보기`;
@@ -43,7 +43,7 @@ function thread(interactive: boolean): Worker {
   return worker;
 }
 
-function execute(source: string, args: string[]): void {
+function execute(source: string, args: string[], dir: string): void {
   const worker = thread(false);
   worker.on('message', (reply: Reply) => {
     if (reply.kind === 'out') {
@@ -60,7 +60,7 @@ function execute(source: string, args: string[]): void {
     }
     void worker.terminate();
   });
-  worker.postMessage({ source, args } satisfies Job);
+  worker.postMessage({ source, args, dir } satisfies Job);
 }
 
 function repl(): void {
@@ -146,7 +146,7 @@ function main(args: string[]): number | undefined {
       return 0;
     }
     if (extname(command) !== '.yaha') console.error('하아? .yaha 파일이 아니지만 일단 돌려 볼게... 어떻게든 되어라!');
-    execute(readFileSync(command, 'utf8'), more);
+    execute(readFileSync(command, 'utf8'), more, dirname(resolve(command)));
     return undefined;
   } catch (err) {
     report(err);

@@ -14,11 +14,13 @@
 | 사전 | [web/src/docs.ts](web/src/docs.ts)의 `DICTIONARY`, [README.md](README.md)의 사전 표 | 모든 키워드가 두 곳에 있는지 봅니다 |
 | 둘러보기 | `docs.ts`의 `TOUR`, README의 둘러보기 | 적힌 결과와 실제 출력이 같은지 봅니다 |
 | 명세 | README의 문장 · 식 · 평가 규칙 표 | |
-| 예제 | [examples/](examples), [web/src/examples.ts](web/src/examples.ts), README의 예제 표 | 모든 예제가 오류 없이 돌고, 세 곳에 다 있는지 봅니다 |
+| 예제 | [examples/](examples), [web/src/examples.ts](web/src/examples.ts), README의 예제 표 | 모든 예제가 오류 없이 돌고, 세 곳에 다 있는지 봅니다. 여러 파일로 된 예제는 `main.yaha`가 있는 폴더 하나로 둡니다 |
 | 테스트 | [test/usagi.test.ts](test/usagi.test.ts) | |
 | 바뀐 점 | [CHANGELOG.md](CHANGELOG.md)의 `## 다음 버전` | |
 
 입력이 있어야 도는 코드는 README에서 결과 줄을 ``입력 `3 4\n` → `7` ``처럼 쓰고, 둘러보기에서는 `input`에 입력을 적습니다. 테스트가 그 입력을 넣고 결과를 확인합니다.
+
+모듈을 불러오는 코드는 README에서 모듈 파일을 ```` ```우라랏.yaha ````처럼 파일 이름을 붙인 코드 블록으로 바로 앞에 두고, 둘러보기에서는 `modules`에 파일 이름과 코드를 적습니다. 테스트가 그 파일들을 모듈로 읽어 결과를 확인합니다.
 
 전에 돌던 코드가 다르게 돌게 되면 CHANGELOG의 **변경** 항목에 적고, 어떻게 고치면 되는지도 씁니다.
 

@@ -28,6 +28,17 @@ function warnings(source: string): { text: string; warned: Warning[] } {
 const lines = (...rows: string[]) => rows.join('\n') + '\n';
 const example = (name: string) => readFileSync(new URL(`../examples/${name}`, import.meta.url), 'utf8');
 
+function project(source: string, files: Record<string, string>, missing?: string): { text: string; warned: Warning[] } {
+  const warned: Warning[] = [];
+  let text = '';
+  run(source, { write: (chunk) => { text += chunk; }, read: () => -1, load: (file) => files[file] ?? null, missing, warn: (warning) => warned.push(warning) });
+  return { text, warned };
+}
+
+function projectFails(source: string, files: Record<string, string>, expected: string): void {
+  assert.throws(() => project(source, files), (err: unknown) => err instanceof UsagiError && err.message.includes(expected));
+}
+
 function fails(source: string, expected: RegExp | string): void {
   assert.throws(
     () => exec(source),
@@ -53,6 +64,10 @@ describe('예제', () => {
   test('echo', () => assert.equal(exec(example('echo.yaha'), '야하! 우라~\n'), '야하! 우라~\n'));
   test('calc', () => {
     assert.equal(exec(example('calc.yaha')), lines('[우라라랏, [[우라랏, [[우랏, 1], [우랏, 2]]], [우라랏, [[우랏, 3], [우랏, 4]]]]]', '21'));
+  });
+  test('stats', () => {
+    const files = { '우라랏.yaha': example('stats/우라랏.yaha') };
+    assert.equal(project(example('stats/main.yaha'), files).text, lines('24', '6', '8'));
   });
   test('groups', () => {
     assert.equal(exec(example('groups.yaha'), '3\n4\n\n10\n\n1\n2\n5\n'), lines('7 10 8', '10'));
@@ -803,6 +818,72 @@ describe('match 가드', () => {
     fails('야? 푸루 야하 야하', "(1줄 1칸) '야?'는 match 분기에서 패턴 다음에만 쓸 수 있대!");
     fails('미이이야하 야?', "(1줄 7칸) '야?'는 match 분기에서 패턴 다음에만 쓸 수 있대!");
     fails('미야아아 우 야? 푸루 야하 야하', "'야?'는 match 분기에서 패턴 다음에만 쓸 수 있대!");
+  });
+});
+
+describe('모듈', () => {
+  const tools = lines('우라-야하! 하아! 우', '푸루야 푸리리릿 우 우', '하아?', '', '푸루야 유후 하아 유후 야하!!! 우이');
+
+  test('아톰 이름의 파일이 반환한 값을 돌려준다', () => {
+    const source = lines('미야아아 유후 우 유후 우라 우이 야푸푸푸푸푸 우라랏', '미이이야하 우- 야하!!!!', '미이이야하 우라');
+    assert.equal(project(source, { '우라랏.yaha': tools }).text, lines('16', '3'));
+  });
+
+  test('글자 수가 같은 아톰은 같은 파일을 연다', () => {
+    assert.equal(project('미이이야하 유후후후 야푸푸푸푸푸 우아랏\n', { '우라랏.yaha': tools }).text, '[3]\n');
+  });
+
+  test('처음 불러올 때 한 번만 실행한다', () => {
+    const source = lines('미야아아 우 야푸푸푸푸푸 우랏', '미야아아 우라 야푸푸푸푸푸 우랏', '미이이야하 푸루 우 우라 야하! 야하');
+    assert.equal(project(source, { '우랏.yaha': lines('미이이야하 야하!!!!!!!', '푸루야 이 푸릿') }).text, lines('7', '1'));
+  });
+
+  test('모듈은 불러온 쪽의 변수와 함수를 보지 못한다', () => {
+    projectFails(lines('미야아아 우 야하!', '미이이야하 야푸푸푸푸푸 우랏'), { '우랏.yaha': '푸루야 우\n' }, "(우랏.yaha 1줄 5칸) '우'... 처음 보는 변수래!");
+    projectFails(lines('우라-야하! 하아! 우', '푸루야 우', '하아?', '미이이야하 야푸푸푸푸푸 우랏'), { '우랏.yaha': '푸루야 하아\n' }, "(우랏.yaha 1줄 5칸) '하아'... 그런 함수는 없대!");
+  });
+
+  test('반환하지 않으면 0이고, 맨 위의 꼬리 호출도 값이 된다', () => {
+    assert.equal(project('미이이야하 야푸푸푸푸푸 우랏\n', { '우랏.yaha': '미야아아 우 야하!\n' }).text, '0\n');
+    const loop = lines('우라-야하! 하아! 우 우라', '푸루야 푸루 우 야하 우라 하아- 푸리릿 우 야하! 푸릿 우라 야하!', '하아?', `푸루야 하아- ${encodeNumber(100000n)} 야하`);
+    assert.equal(project('미이이야하 야푸푸푸푸푸 우랏\n', { '우랏.yaha': loop }).text, '100000\n');
+  });
+
+  test('이 야푸푸푸푸푸 는 함수 값이 된다', () => {
+    const files = { '우랏.yaha': '푸루야 야하!\n', '우라랏.yaha': '푸루야 야하!!\n' };
+    assert.equal(project('미이이야하 야앗 이 야푸푸푸푸푸 유후 우랏 유후 우라랏 우이\n', files).text, '[1, 2]\n');
+  });
+
+  test('문으로 써도 경고하지 않는다', () => {
+    const { text, warned } = project('야푸푸푸푸푸 우랏\n', { '우랏.yaha': '미이이야하 야하!\n' });
+    assert.equal(text, '1\n');
+    assert.deepEqual(warned, []);
+  });
+
+  test('모듈 안의 오류와 경고에는 파일 이름이 붙는다', () => {
+    const source = lines('미야아아 우 야푸푸푸푸푸 우랏', '미이이야하 우- 야하!');
+    const module = lines('푸릿 야하 야하', '우라-야하! 하아! 우', '푸루야 유후후 우', '하아?', '푸루야 하아');
+    assert.throws(
+      () => project(source, { '우랏.yaha': module }),
+      (err: unknown) => err instanceof UsagiError && err.message.startsWith("하아? 하아? (우랏.yaha 3줄 5칸) '유후후'에는") && err.pos?.file === '우랏.yaha',
+    );
+    const { warned } = project('미이이야하 야푸푸푸푸푸 우랏\n', { '우랏.yaha': '푸릿 야하 야하\n' });
+    assert.ok(warned[0].message.startsWith('하아? (우랏.yaha 1줄 1칸) 결과를 아무도 안 쓰는 것 같아'), warned[0].message);
+    assert.equal(warned[0].pos.file, '우랏.yaha');
+  });
+
+  test('모듈 이름은 아톰이어야 한다', () => {
+    fails('미이이야하 야푸푸푸푸푸 야하!', "(1줄 7칸) '야푸푸푸푸푸'에는 모듈 이름인 아톰이 와야 하는데 정수가 왔네!");
+  });
+
+  test('파일이 없으면 오류', () => {
+    fails('미이이야하 야푸푸푸푸푸 우랏', "(1줄 7칸) '우랏.yaha' 파일이 없대! 실행한 파일과 같은 폴더에 두면 돼");
+    assert.throws(() => project('야푸푸푸푸푸 우랏\n', {}, '탭을 더하면 돼'), (err: unknown) => err instanceof UsagiError && err.message.endsWith("'우랏.yaha' 파일이 없대! 탭을 더하면 돼"));
+  });
+
+  test('서로 불러오면 오류', () => {
+    projectFails('야푸푸푸푸푸 우랏\n', { '우랏.yaha': '푸루야 야푸푸푸푸푸 우라랏\n', '우라랏.yaha': '푸루야 야푸푸푸푸푸 우랏\n' }, '(우라랏.yaha 1줄 5칸) 모듈을 불러오는 순서가 돌고 있대! 우랏 → 우라랏 → 우랏 말이야!');
+    projectFails('야푸푸푸푸푸 우랏\n', { '우랏.yaha': '푸루야 야푸푸푸푸푸 우랏\n' }, '모듈을 불러오는 순서가 돌고 있대! 우랏 → 우랏 말이야!');
   });
 });
 

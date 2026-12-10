@@ -7,10 +7,13 @@ import { escape, highlight, inline } from './highlight.ts';
 import type { Mark } from './highlight.ts';
 import { Runner } from './runner.ts';
 import type { Pos } from '../../src/error.ts';
+import { LANGUAGE } from '../../src/language.ts';
+import { Words } from '../../src/words.ts';
 import { version } from '../../package.json';
 
 type State = 'idle' | 'busy' | 'ok' | 'error';
-type Draft = { source: string; name: string; input: string };
+type File = { name: string; source: string };
+type Draft = { source: string; name: string; input: string; modules?: [string, string][] };
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -18,7 +21,8 @@ const source = byId<HTMLTextAreaElement>('source');
 const painted = byId<HTMLElement>('highlight');
 const layer = painted.parentElement as HTMLElement;
 const gutter = byId<HTMLPreElement>('gutter');
-const filename = byId<HTMLElement>('filename');
+const fileList = byId<HTMLElement>('files');
+const addButton = byId<HTMLButtonElement>('file-add');
 const picker = byId<HTMLSelectElement>('example');
 const runButton = byId<HTMLButtonElement>('run');
 const shareButton = byId<HTMLButtonElement>('share');
@@ -37,15 +41,90 @@ const DRAFT_KEY = 'usagi-lang:draft';
 const runner = new Runner();
 const runKey = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘↵' : 'Ctrl ↵';
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const words = new Words(LANGUAGE);
 
+let files: File[] = [{ name: 'main.yaha', source: '' }];
+let active = 0;
 let mark: Mark | null = null;
 let warnings = 0;
 
+const fileOf = (pos: Pos) => pos.file ?? files[0].name;
+const moduleName = (index: number) => `${words.atomName(index)}.yaha`;
+const isPairs = (value: unknown): value is [string, string][] =>
+  Array.isArray(value) && value.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every((part) => typeof part === 'string'));
+
 function render(): void {
-  painted.innerHTML = highlight(source.value, mark);
+  const shown = mark && fileOf(mark) === files[active].name ? mark : null;
+  painted.innerHTML = highlight(source.value, shown);
   const count = source.value.split('\n').length;
-  gutter.innerHTML = Array.from({ length: count }, (_, i) => (i + 1 === mark?.line ? `<span class="mark ${mark.kind}">${i + 1}</span>` : String(i + 1))).join('\n');
+  gutter.innerHTML = Array.from({ length: count }, (_, i) => (i + 1 === shown?.line ? `<span class="mark ${shown.kind}">${i + 1}</span>` : String(i + 1))).join('\n');
   syncScroll();
+}
+
+function renderFiles(): void {
+  fileList.replaceChildren(
+    ...files.map((file, index) => {
+      const item = document.createElement('span');
+      item.className = 'file';
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'file-name';
+      button.textContent = file.name;
+      if (index === active) button.setAttribute('aria-current', 'true');
+      button.addEventListener('click', () => {
+        if (index !== active) open(index);
+        source.focus();
+      });
+      item.append(button);
+      if (index > 0) {
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'file-close';
+        close.textContent = '×';
+        close.title = `${file.name} 닫기`;
+        close.setAttribute('aria-label', `${file.name} 닫기`);
+        close.addEventListener('click', () => removeFile(index));
+        item.append(close);
+      }
+      return item;
+    }),
+  );
+}
+
+function open(index: number): void {
+  active = index;
+  source.value = files[index].source;
+  source.scrollTop = 0;
+  source.scrollLeft = 0;
+  source.setSelectionRange(0, 0);
+  renderFiles();
+  render();
+  updateCursor();
+}
+
+function addFile(): void {
+  let index = 1;
+  while (files.some((file) => file.name === moduleName(index))) index++;
+  files.push({ name: moduleName(index), source: '' });
+  open(files.length - 1);
+  saveDraft();
+  setStatus(`${moduleName(index)}를 만들었습니다. 맨 위에서 '${LANGUAGE.Return}'로 반환한 값을 '${LANGUAGE.Import} ${words.atomName(index)}'으로 불러옵니다`, 'idle');
+  source.focus();
+}
+
+function removeFile(index: number): void {
+  const file = files[index];
+  if (file.source.trim() && !confirm(`${file.name}를 닫으면 코드가 사라집니다. 닫을까요?`)) return;
+  files.splice(index, 1);
+  if (mark && fileOf(mark) === file.name) mark = null;
+  if (index === active) {
+    open(index - 1);
+  } else {
+    if (index < active) active--;
+    renderFiles();
+  }
+  saveDraft();
+  setStatus(`${file.name}를 닫았습니다`, 'idle');
 }
 
 function setMark(next: Mark | null): void {
@@ -55,6 +134,8 @@ function setMark(next: Mark | null): void {
 }
 
 function goTo(pos: Pos): void {
+  const index = files.findIndex((file) => file.name === fileOf(pos));
+  if (index >= 0 && index !== active) open(index);
   const lines = source.value.split('\n');
   const line = Math.min(pos.line, lines.length);
   const text = lines[line - 1];
@@ -85,34 +166,36 @@ function updateCursor(): void {
 
 function saveDraft(): void {
   try {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({ source: source.value, name: filename.textContent, input: stdin.value }));
+    const [main, ...modules] = files;
+    const draft: Draft = { source: main.source, name: main.name, input: stdin.value, modules: modules.map((file) => [file.name, file.source]) };
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
   } catch {}
 }
 
 function readDraft(): Draft | null {
   try {
     const draft = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null') as Draft | null;
-    return draft && typeof draft.source === 'string' ? draft : null;
+    return draft && typeof draft.source === 'string' && (draft.modules === undefined || isPairs(draft.modules)) ? draft : null;
   } catch {
     return null;
   }
 }
 
-function load(text: string, name: string, input?: string): void {
-  source.value = text;
-  filename.textContent = name;
+function load(list: File[], input?: string): void {
+  files = list.map((file) => ({ ...file }));
   if (input !== undefined) stdin.value = input;
-  source.scrollTop = 0;
-  source.scrollLeft = 0;
-  source.setSelectionRange(0, 0);
   mark = null;
-  render();
-  updateCursor();
+  open(0);
   saveDraft();
 }
 
+const withModules = (name: string, source: string, modules: [string, string][] = []): File[] => [
+  { name, source },
+  ...modules.map(([module, code]) => ({ name: module, source: code })),
+];
+
 function loadExample(example: Example): void {
-  load(example.source, `${example.id}.yaha`, example.input);
+  load(withModules(example.name, example.source, example.modules), example.input);
   setStatus(`${example.title} 예제를 열었습니다`, 'idle');
 }
 
@@ -120,6 +203,7 @@ function insert(text: string): void {
   source.focus();
   if (!document.execCommand('insertText', false, text)) {
     source.setRangeText(text, source.selectionStart, source.selectionEnd, 'end');
+    files[active].source = source.value;
     render();
     saveDraft();
   }
@@ -169,8 +253,11 @@ function fail(message: string, pos: Pos | undefined): void {
     return;
   }
   addJump(box, pos);
-  setMark({ ...pos, kind: 'error' });
-  setStatus(`하아? ${pos.line}줄 ${pos.col}칸에서 오류가 났습니다`, 'error');
+  mark = { ...pos, kind: 'error' };
+  const index = files.findIndex((file) => file.name === fileOf(pos));
+  if (index >= 0 && index !== active) open(index);
+  else render();
+  setStatus(`하아? ${pos.file ? `${pos.file} ` : ''}${pos.line}줄 ${pos.col}칸에서 오류가 났습니다`, 'error');
 }
 
 const elapsed = (ms: number) => (ms < 1 ? '1ms 안에' : ms < 1000 ? `${Math.round(ms)}ms 만에` : `${(ms / 1000).toFixed(2)}초 만에`);
@@ -187,7 +274,8 @@ function run(): void {
   warnings = 0;
   setRunning(true);
   setStatus('실행 중…', 'busy');
-  runner.run(source.value, stdin.value, {
+  const [main, ...modules] = files;
+  runner.run(main.source, stdin.value, modules.map((file) => [file.name, file.source]), {
     out: (text) => append(text, 'out'),
     warn: caution,
     done: (ms) => {
@@ -217,9 +305,25 @@ function fromBase64Url(data: string): string | null {
   }
 }
 
+function readShared(): File[] | null {
+  const data = location.hash.slice(3);
+  if (location.hash.startsWith('#c=')) {
+    const text = fromBase64Url(data);
+    return text === null ? null : [{ name: '공유된 코드.yaha', source: text }];
+  }
+  if (!location.hash.startsWith('#f=')) return null;
+  try {
+    const pairs: unknown = JSON.parse(fromBase64Url(data) ?? 'null');
+    return isPairs(pairs) && pairs.length > 0 ? pairs.map(([name, text]) => ({ name, source: text })) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function share(): Promise<void> {
   const url = new URL(location.href);
-  url.hash = `c=${toBase64Url(source.value)}`;
+  url.hash =
+    files.length === 1 ? `c=${toBase64Url(files[0].source)}` : `f=${toBase64Url(JSON.stringify(files.map((file) => [file.name, file.source])))}`;
   history.replaceState(null, '', url);
   try {
     await navigator.clipboard.writeText(url.href);
@@ -282,10 +386,15 @@ function setupTools(): void {
       textInput.focus();
       return;
     }
-    load(encodeText(textInput.value), '문자열.yaha');
+    load([{ name: '문자열.yaha', source: encodeText(textInput.value) }]);
     setStatus('문자열을 출력하는 프로그램을 만들었습니다', 'ok');
     source.focus();
   });
+}
+
+function sample(code: string, name: string): string {
+  const caption = name ? `<p class="sample-name">${escape(name)}</p>` : '';
+  return `${caption}<pre class="sample"><code>${highlight(code.trimEnd()).trimEnd()}</code></pre>`;
 }
 
 function setupTour(): void {
@@ -299,13 +408,14 @@ function setupTour(): void {
     article.innerHTML = `
       <h3><span class="index">${String(index + 1).padStart(2, '0')}</span>${escape(lesson.title)}</h3>
       <p>${inline(lesson.text)}</p>
-      <pre class="sample"><code>${highlight(lesson.code.trimEnd()).trimEnd()}</code></pre>
+      ${(lesson.modules ?? []).map((module) => sample(module.code, module.name)).join('')}
+      ${sample(lesson.code, lesson.modules ? `${lesson.title}.yaha` : '')}
       <div class="lesson-foot">
         <span class="result">${lesson.input ? `입력 <code>${escape(lesson.input.replace(/\n/g, '↵'))}</code> · ` : ''}결과 <code>${escape(lesson.result)}</code></span>
         <button type="button" class="ghost small">편집기에서 열기</button>
       </div>`;
     article.querySelector('button')!.addEventListener('click', () => {
-      load(lesson.code, `${lesson.title}.yaha`, lesson.input ?? '');
+      load(withModules(`${lesson.title}.yaha`, lesson.code, lesson.modules?.map((module) => [module.name, module.code])), lesson.input ?? '');
       setStatus(`'${lesson.title}' 코드를 열었습니다`, 'idle');
       window.scrollTo({ top: 0, behavior: reducedMotion.matches ? 'auto' : 'smooth' });
       source.focus({ preventScroll: true });
@@ -342,6 +452,7 @@ function start(): void {
   setupTour();
 
   source.addEventListener('input', () => {
+    files[active].source = source.value;
     mark = null;
     render();
     updateCursor();
@@ -363,19 +474,20 @@ function start(): void {
   });
   stdin.addEventListener('input', saveDraft);
   runButton.addEventListener('click', run);
+  addButton.addEventListener('click', addFile);
   shareButton.addEventListener('click', share);
   byId<HTMLButtonElement>('clear').addEventListener('click', () => {
     output.replaceChildren();
     setStatus('출력을 지웠습니다', 'idle');
   });
 
-  const shared = location.hash.startsWith('#c=') ? fromBase64Url(location.hash.slice(3)) : null;
+  const shared = readShared();
   const draft = readDraft();
-  if (shared !== null) {
-    load(shared, '공유된 코드.yaha');
+  if (shared) {
+    load(shared);
     setStatus('공유된 코드를 열었습니다', 'idle');
   } else if (draft) {
-    load(draft.source, draft.name || 'main.yaha', draft.input);
+    load(withModules(draft.name || 'main.yaha', draft.source, draft.modules), draft.input);
   } else {
     loadExample(EXAMPLES[0]);
     setStatus('준비됨', 'idle');

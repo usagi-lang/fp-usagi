@@ -52,9 +52,12 @@
       </header>
 
       <main class="workbench">
-        <section class="pane editor-pane" aria-labelledby="filename">
+        <section class="pane editor-pane" aria-label="코드 편집기">
           <div class="pane-bar">
-            <span id="filename" class="filename">twice.yaha</span>
+            <div class="files">
+              <div id="files" class="file-list" role="group" aria-label="파일"></div>
+              <button id="file-add" type="button" class="file-add" title="모듈 파일 더하기" aria-label="모듈 파일 더하기">+</button>
+            </div>
             <span class="hint">Tab 들여쓰기 · <span id="run-hint">⌘↵</span> 실행</span>
           </div>
           <div class="editor">

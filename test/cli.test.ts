@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,8 +10,8 @@ import { encodeNumber } from '../src/encode.ts';
 const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
 const folder = mkdtempSync(join(tmpdir(), 'usagi-cli-'));
 
-function ura(args: string[], input = '') {
-  return spawnSync(process.execPath, [cli, ...args], { input, encoding: 'utf8' });
+function ura(args: string[], input = '', cwd?: string) {
+  return spawnSync(process.execPath, [cli, ...args], { input, encoding: 'utf8', cwd });
 }
 
 function file(name: string, source: string): string {
@@ -52,6 +52,31 @@ describe('ura 명령', () => {
     assert.equal(result.stdout, '1\n');
     assert.match(result.stderr, /^하아\? 하아\? \(2줄 7칸\) '유후후'/);
     assert.equal(result.status, 1);
+  });
+
+  test('실행한 파일과 같은 폴더에서 모듈을 읽는다', () => {
+    const dir = join(folder, 'project');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, '우라랏.yaha'), '미이이야하 야하!\n푸루야 야하!!\n');
+    writeFileSync(join(dir, 'main.yaha'), '미이이야하 야푸푸푸푸푸 우라랏\n미이이야하 야푸푸푸푸푸 우아랏\n');
+    const result = ura([join(dir, 'main.yaha')], '', tmpdir());
+    assert.equal(result.stdout, '1\n2\n2\n');
+    assert.equal(result.status, 0);
+  });
+
+  test('모듈 파일이 없으면 알리고 1로 끝난다', () => {
+    const result = ura([file('missing.yaha', '미이이야하 야푸푸푸푸푸 우라라라라라라랏\n')]);
+    assert.equal(result.stderr, "하아? 하아? (1줄 7칸) '우라라라라라라랏.yaha' 파일이 없대! 실행한 파일과 같은 폴더에 두면 돼\n");
+    assert.equal(result.status, 1);
+  });
+
+  test('대화형 모드는 현재 폴더에서 모듈을 읽는다', () => {
+    const dir = join(folder, 'repl');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, '우랏.yaha'), '푸루야 야하!!!!!!!\n');
+    const result = ura([], '미이이야하 야푸푸푸푸푸 우랏\n\n미이이야하 야푸푸푸푸푸 우라랏\n\n:exit\n', dir);
+    assert.match(result.stdout, /7\n/);
+    assert.match(result.stderr, /'우라랏\.yaha' 파일이 없대! 현재 폴더에 두면 돼/);
   });
 
   test('대화형 모드는 앞에서 묶은 값을 기억한다', () => {

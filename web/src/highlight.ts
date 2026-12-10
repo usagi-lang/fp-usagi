@@ -15,6 +15,7 @@ const KEYWORD_CLASS: Record<Keyword, string> = {
   readLine: 'io',
   readLines: 'io',
   arguments: 'io',
+  import: 'io',
   parse: 'io',
   assignment: 'bind',
   add: 'op',

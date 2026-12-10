@@ -4,15 +4,17 @@ import type { Words } from './words.ts';
 import { UsagiError } from './error.ts';
 import type { Pos } from './error.ts';
 
-export type Block = { kind: 'block'; body: Node[]; line: number; col: number };
-export type FuncDecl = { kind: 'func'; index: number; name: string; params: number[]; body: Node[]; line: number; col: number };
-export type Lambda = { kind: 'lambda'; params: number[]; body: Node[]; line: number; col: number };
+export type Block = { kind: 'block'; body: Node[]; line: number; col: number; file?: string };
+export type FuncDecl = { kind: 'func'; index: number; name: string; params: number[]; body: Node[]; line: number; col: number; file?: string };
+export type Lambda = { kind: 'lambda'; params: number[]; body: Node[]; line: number; col: number; file?: string };
 export type Node = Token | Block | FuncDecl | Lambda;
 
 type Closer = { matches: (token: Token) => boolean; word: string; opener: Pos };
 
-export function parse(source: string, words: Words): Node[] {
-  const tokens = tokenize(source, words);
+const at = ({ line, col, file }: Token): Pos => (file ? { line, col, file } : { line, col });
+
+export function parse(source: string, words: Words, file?: string): Node[] {
+  const tokens = tokenize(source, words, file);
   const { BlockEnd } = words.lang;
   let i = 0;
 
@@ -36,7 +38,7 @@ export function parse(source: string, words: Words): Node[] {
       if (closer?.matches(token)) return nodes;
       const word = token.word;
       if (isBlockStart(token)) {
-        nodes.push({ kind: 'block', body: sequence({ matches: isBlockEnd, word: BlockEnd, opener: token }), line: token.line, col: token.col });
+        nodes.push({ kind: 'block', body: sequence({ matches: isBlockEnd, word: BlockEnd, opener: token }), ...at(token) });
       } else if (isBlockEnd(token) || word.kind === 'funcEnd') {
         throw new UsagiError(closer ? `'${closer.word}'(으)로 닫아야 하는데 '${token.text}'가 나왔네!` : `연 적 없는 '${token.text}'가 나왔네!`, token);
       } else if (word.kind === 'keyword' && word.keyword === 'functionStart') {
@@ -51,7 +53,7 @@ export function parse(source: string, words: Words): Node[] {
 
   function fn(start: Token): Node {
     const name = tokens[i];
-    const pos = { line: start.line, col: start.col };
+    const pos = at(start);
     if (name?.word.kind === 'funcDecl') {
       i++;
       const index = name.word.index;
