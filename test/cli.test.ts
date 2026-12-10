@@ -41,9 +41,9 @@ describe('ura 명령', () => {
   });
 
   test('꼬리가 아닌 재귀도 깊이 들어간다', () => {
-    const source = ['우라-야하! 하아! 우', '푸루 우 야하 푸루야 야하', '푸루야 푸릿 우 하아- 푸리릿 우 야하!', '하아?', `미이이야하 하아- ${encodeNumber(20000n)}`].join('\n');
+    const source = ['우라-야하! 하아! 우', '푸루 우 야하 푸루야 야하', '푸루야 푸릿 우 하아- 푸리릿 우 야하!', '하아?', `미이이야하 하아- ${encodeNumber(300000n)}`].join('\n');
     const result = ura([file('deep.yaha', source)]);
-    assert.equal(result.stdout, `${20000n * 20001n / 2n}\n`);
+    assert.equal(result.stdout, `${300000n * 300001n / 2n}\n`);
     assert.equal(result.status, 0);
   });
 

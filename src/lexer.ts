@@ -1,6 +1,6 @@
 import type { Word, Words } from './words.ts';
 
-export type Token = { kind: 'token'; text: string; word: Word; line: number; col: number; indent: number; file?: string };
+export type Token = { kind: 'token'; text: string; word: Word; line: number; col: number; indent: number; file?: string; size?: number };
 
 export function tokenize(source: string, words: Words, file?: string): Token[] {
   const tokens: Token[] = [];

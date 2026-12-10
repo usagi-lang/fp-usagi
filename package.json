@@ -1,6 +1,6 @@
 {
   "name": "usagi-lang",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "우사기 말로 쓰는 함수형 난해한 프로그래밍 언어",
   "type": "module",
   "bin": {
@@ -13,7 +13,8 @@
     "web": "vite",
     "web:build": "vite build",
     "web:preview": "vite preview",
-    "release:notes": "node scripts/release-notes.ts"
+    "release:notes": "node scripts/release-notes.ts",
+    "bench": "node scripts/bench.ts"
   },
   "engines": {
     "node": ">=24"

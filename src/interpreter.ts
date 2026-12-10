@@ -2,7 +2,7 @@ import { LANGUAGE } from './language.ts';
 import { Words } from './words.ts';
 import type { Keyword } from './words.ts';
 import { parse } from './parser.ts';
-import type { Lambda, Node } from './parser.ts';
+import type { Block, Lambda, Node } from './parser.ts';
 import type { Token } from './lexer.ts';
 import { UsagiError, warning } from './error.ts';
 import type { Warning } from './error.ts';
@@ -30,8 +30,12 @@ export type Value = bigint | Func | List | Atom;
 type Outcome =
   | { kind: 'done'; env: Env }
   | { kind: 'return'; value: Value }
-  | { kind: 'tail'; fn: Func; args: Value[] };
+  | { kind: 'tail'; fn: Func; args: Value[]; at: Token };
 
+type After = { cur: Cursor; env: Env; skip: boolean };
+type Resume = { kind: 'resume'; cur: Cursor; env: Env; scope: Scope; value: boolean; after: After[] | null };
+type Branches = { arms: Node[][]; quick: boolean };
+type Settled = Outcome | Resume | { kind: 'more'; env: Env; scope: Scope; first: Task<Outcome> | null };
 type Cursor = { nodes: Node[]; i: number };
 type Shape =
   | { kind: 'any' }
@@ -39,9 +43,12 @@ type Shape =
   | { kind: 'value'; value: Value }
   | { kind: 'cons'; head: Shape; tail: Shape };
 type Arm = { cur: Cursor; env: Env };
+type Result = Value | Value[] | Outcome | Arm | boolean | null;
+type Task<T> = Generator<unknown, T, Result>;
 
 const EMPTY: List = { kind: 'empty' };
-const CALLERS = new Set<Keyword>(['map', 'filter', 'fold', 'flatMap', 'any', 'all', 'find', 'sort', 'pipe']);
+const CALLERS = new Set<Keyword>(['map', 'filter', 'fold', 'flatMap', 'any', 'all', 'find', 'sort', 'pipe', 'import']);
+const DEPTH = 500_000;
 const COMPARISONS = new Set<Keyword>(['equal', 'less', 'greater']);
 const PRINTS = new Set<Keyword>(['print', 'charPrint', 'textPrint', 'linePrint']);
 const OPERATORS = new Map<Keyword, number>([
@@ -109,6 +116,8 @@ export class Session {
   private warned = new Set<Token>();
   private modules = new Map<number, Value>();
   private loading: number[] = [];
+  private depth = 0;
+  private branches = new WeakMap<Block, Branches | null>();
 
   constructor(io: IO) {
     this.io = io;
@@ -116,40 +125,81 @@ export class Session {
 
   run(source: string): void {
     const nodes = parse(source, this.words);
+    this.depth = 0;
     try {
       const scope = this.hoist(nodes, this.env, this.scope);
       this.scope = scope;
-      const outcome = this.sequence({ nodes, i: 0 }, this.env, scope);
+      const outcome = this.drive(this.sequence({ nodes, i: 0 }, this.env, scope));
       if (outcome.kind === 'done') this.env = outcome.env;
-      if (outcome.kind === 'tail') this.call(outcome.fn, outcome.args);
+      if (outcome.kind === 'tail') this.drive(this.call(outcome.fn, outcome.args, outcome.at));
     } catch (err) {
-      throw overflowed(err) ? new UsagiError(this.tooDeep()) : err;
+      throw overflowed(err) ? new UsagiError('너무 깊이 들어갔어~ 값이나 식이 너무 깊이 겹쳐 있대!') : err;
     }
+  }
+
+  private drive<T>(task: Task<T>): T {
+    const stack: Task<Result>[] = [task as Task<Result>];
+    let value: Result | undefined;
+    let failure: unknown;
+    let failed = false;
+    while (stack.length) {
+      const top = stack[stack.length - 1];
+      let step: IteratorResult<unknown, Result>;
+      try {
+        step = failed ? top.throw(failure) : top.next(value as Result);
+      } catch (err) {
+        stack.pop();
+        failure = err;
+        failed = true;
+        continue;
+      }
+      failed = false;
+      if (step.done) {
+        stack.pop();
+        value = step.value;
+      } else {
+        stack.push(step.value as Task<Result>);
+        value = undefined;
+      }
+    }
+    if (failed) throw failure;
+    return value as T;
   }
 
   private hoist(nodes: Node[], env: Env, parent: Scope | null): Scope {
-    const scope: Scope = { table: new Map(), parent };
+    let scope: Scope | null = null;
     for (const node of nodes) {
       if (node.kind !== 'func') continue;
+      scope ??= { table: new Map(), parent };
       if (scope.table.has(node.index)) throw new UsagiError(`'${node.name}' 함수가 같은 블록에 두 번 있네! 하나는 이름을 바꾸면 돼`, node);
       scope.table.set(node.index, { kind: 'closure', name: node.name, params: node.params, body: node.body, env, scope });
     }
-    return scope;
+    return scope ?? parent ?? { table: new Map(), parent };
   }
 
-  private block(body: Node[], env: Env, scope: Scope): Outcome {
+  private block(body: Node[], env: Env, scope: Scope): Task<Outcome> {
     return this.sequence({ nodes: body, i: 0 }, env, this.hoist(body, env, scope));
   }
 
-  private sequence(cur: Cursor, env: Env, scope: Scope): Outcome {
-    while (cur.i < cur.nodes.length) {
+  private *sequence(cur: Cursor, env: Env, scope: Scope, first: Task<Outcome> | null = null): Task<Outcome> {
+    for (;;) {
+      if (first) {
+        const outcome = (yield first) as Outcome;
+        if (outcome.kind !== 'done') return outcome;
+      }
+      const settled = this.settle(cur, env, scope);
+      if (settled.kind === 'resume') return (yield this.resume(settled)) as Outcome;
+      if (settled.kind !== 'more') return settled;
+      env = settled.env;
+      first = settled.first;
+      if (first) continue;
       const node = cur.nodes[cur.i++];
       if (node.kind === 'func') {
         scope.table.get(node.index)!.env = env;
         continue;
       }
       if (node.kind === 'block') {
-        const outcome = this.block(node.body, env, scope);
+        const outcome = (yield this.block(node.body, env, scope)) as Outcome;
         if (outcome.kind !== 'done') return outcome;
         continue;
       }
@@ -158,65 +208,111 @@ export class Session {
       if (word.kind === 'funcCall' || word.kind === 'varCall' || word.kind === 'tag') {
         this.unused(node);
         cur.i--;
-        this.expr(cur, env, scope, true);
+        if (this.value(cur, env, scope, true) === undefined) yield this.expr(cur, env, scope);
         continue;
       }
       if (word.kind !== 'keyword') throw this.misplaced(node);
       const keyword = word.keyword;
-      if (keyword === 'print') {
-        this.io.write(this.show(this.expr(cur, env, scope, true)) + '\n');
-      } else if (keyword === 'charPrint') {
-        this.io.write(this.char(this.expr(cur, env, scope, true), node));
-      } else if (keyword === 'textPrint') {
-        this.io.write(this.text(this.expr(cur, env, scope, true), node));
-      } else if (keyword === 'linePrint') {
-        this.io.write(this.text(this.expr(cur, env, scope, true), node) + '\n');
+      if (PRINTS.has(keyword)) {
+        this.print(keyword, this.value(cur, env, scope, true) ?? ((yield this.expr(cur, env, scope)) as Value), node);
       } else if (keyword === 'check') {
-        this.check(node, this.expr(cur, env, scope, true), this.expr(cur, env, scope, true));
-      } else if (keyword === 'return') {
-        return this.returns(node, cur) ? this.tail(cur, env, scope) : { kind: 'return', value: 0n };
+        const actual = this.value(cur, env, scope, true) ?? ((yield this.expr(cur, env, scope)) as Value);
+        this.check(node, actual, this.value(cur, env, scope, true) ?? ((yield this.expr(cur, env, scope)) as Value));
       } else if (keyword === 'assignment') {
         const shape = this.shape(cur, node, [], '코드가');
-        env = this.destructure(node, shape, this.expr(cur, env, scope, true), env);
+        env = this.destructure(node, shape, this.value(cur, env, scope, true) ?? ((yield this.expr(cur, env, scope)) as Value), env);
       } else if (keyword === 'match') {
         cur.i--;
-        this.expr(cur, env, scope, true);
+        if (this.value(cur, env, scope, true) === undefined) yield this.expr(cur, env, scope);
       } else if (COMPARISONS.has(keyword)) {
-        const outcome = this.condition(node, cur, env, scope);
+        const outcome = (yield this.condition(node, cur, env, scope)) as Outcome | null;
         if (outcome) return outcome;
       } else if (this.isStatementOperator(keyword)) {
         this.unused(node);
         cur.i--;
-        this.expr(cur, env, scope, true);
+        if (this.value(cur, env, scope, true) === undefined) yield this.expr(cur, env, scope);
       } else {
         throw this.misplaced(node);
       }
     }
-    return { kind: 'done', env };
   }
 
-  private condition(first: Token, cur: Cursor, env: Env, scope: Scope): Outcome | null {
-    const holds = this.test(first, cur, env, scope, true);
+  private settle(cur: Cursor, env: Env, scope: Scope): Settled {
+    while (cur.i < cur.nodes.length) {
+      const node = cur.nodes[cur.i];
+      if (node.kind === 'func') {
+        scope.table.get(node.index)!.env = env;
+        cur.i++;
+        continue;
+      }
+      if (node.kind !== 'token' || node.word.kind !== 'keyword') break;
+      const keyword = node.word.keyword;
+      const start = cur.i++;
+      if (keyword === 'return') {
+        if (!this.returns(node, cur)) return { kind: 'return', value: 0n };
+        return this.quickTail(cur, env, scope);
+      }
+      if (PRINTS.has(keyword) && this.plain(cur.nodes, cur.i) >= 0) {
+        this.print(keyword, this.value(cur, env, scope, true)!, node);
+        continue;
+      }
+      if (keyword === 'assignment') {
+        const shape = this.shape(cur, node, [], '코드가');
+        if (this.plain(cur.nodes, cur.i) >= 0) {
+          env = this.destructure(node, shape, this.value(cur, env, scope, true)!, env);
+          continue;
+        }
+      }
+      if (COMPARISONS.has(keyword) && this.operands(cur.nodes, this.chain(cur.nodes, cur.i), 2) >= 0) {
+        const holds = this.decide(node, cur, env, scope, true);
+        const next = cur.nodes[cur.i];
+        if (!next) throw new UsagiError('조건문 다음에 할 일이 없네! 실행할 문이나 블록을 써 보자', node);
+        if (next.kind !== 'block') {
+          if (!holds) this.skip(cur, env, scope);
+          continue;
+        }
+        cur.i++;
+        if (!holds) continue;
+        const inner = { nodes: next.body, i: 0 };
+        const settled = this.settle(inner, env, this.hoist(next.body, env, scope));
+        if (settled.kind === 'done') continue;
+        if (settled.kind === 'more') return { kind: 'more', env, scope, first: this.sequence(inner, settled.env, settled.scope, settled.first) };
+        if (settled.kind === 'resume') return { kind: 'more', env, scope, first: this.resume(settled) };
+        return settled;
+      }
+      cur.i = start;
+      break;
+    }
+    return cur.i < cur.nodes.length ? { kind: 'more', env, scope, first: null } : { kind: 'done', env };
+  }
+
+  private print(keyword: Keyword, value: Value, at: Token): void {
+    if (keyword === 'print') this.io.write(this.show(value) + '\n');
+    else if (keyword === 'charPrint') this.io.write(this.char(value, at));
+    else if (keyword === 'textPrint') this.io.write(this.text(value, at));
+    else this.io.write(this.text(value, at) + '\n');
+  }
+
+  private *condition(first: Token, cur: Cursor, env: Env, scope: Scope): Task<Outcome | null> {
+    const holds = this.quickTest(first, cur, env, scope, true) ?? ((yield this.test(first, cur, env, scope)) as boolean);
     const next = cur.nodes[cur.i];
     if (!next) throw new UsagiError('조건문 다음에 할 일이 없네! 실행할 문이나 블록을 써 보자', first);
     if (next.kind === 'block') {
       cur.i++;
       if (!holds) return null;
-      const outcome = this.block(next.body, env, scope);
+      const outcome = (yield this.block(next.body, env, scope)) as Outcome;
       return outcome.kind === 'done' ? null : outcome;
     }
     if (!holds) this.skip(cur, env, scope);
     return null;
   }
 
-  private test(first: Token, cur: Cursor, env: Env, scope: Scope, live: boolean): boolean {
+  private *test(first: Token, cur: Cursor, env: Env, scope: Scope): Task<boolean> {
     const ops = [(first.word as { keyword: Keyword }).keyword];
-    for (let next = cur.nodes[cur.i]; next?.kind === 'token' && this.isComparison(next); next = cur.nodes[++cur.i]) {
-      ops.push((next.word as { keyword: Keyword }).keyword);
-    }
-    const left = this.expr(cur, env, scope, live);
-    const right = this.expr(cur, env, scope, live);
-    return live && ops.some((op) => this.compare(op, left, right, first));
+    for (; this.comparisonAt(cur.nodes, cur.i); cur.i++) ops.push(((cur.nodes[cur.i] as Token).word as { keyword: Keyword }).keyword);
+    const left = this.value(cur, env, scope, true) ?? ((yield this.expr(cur, env, scope)) as Value);
+    const right = this.value(cur, env, scope, true) ?? ((yield this.expr(cur, env, scope)) as Value);
+    return ops.some((op) => this.compare(op, left, right, first));
   }
 
   private skip(cur: Cursor, env: Env, scope: Scope): void {
@@ -227,35 +323,91 @@ export class Session {
     if (word.kind === 'funcCall' || word.kind === 'varCall' || word.kind === 'tag') {
       this.unused(node);
       cur.i--;
-      this.expr(cur, env, scope, false);
+      this.pass(cur, env, scope);
       return;
     }
     if (word.kind !== 'keyword') throw this.misplaced(node);
     const keyword = word.keyword;
     if (PRINTS.has(keyword)) {
-      this.expr(cur, env, scope, false);
+      this.pass(cur, env, scope);
     } else if (keyword === 'check') {
-      this.expr(cur, env, scope, false);
-      this.expr(cur, env, scope, false);
+      this.pass(cur, env, scope);
+      this.pass(cur, env, scope);
     } else if (keyword === 'return') {
-      if (this.returns(node, cur)) this.expr(cur, env, scope, false);
+      if (this.returns(node, cur)) this.pass(cur, env, scope);
     } else if (keyword === 'assignment') {
       this.shape(cur, node, [], '코드가');
-      this.expr(cur, env, scope, false);
+      this.pass(cur, env, scope);
     } else if (keyword === 'match') {
       cur.i--;
-      this.expr(cur, env, scope, false);
+      this.pass(cur, env, scope);
     } else if (COMPARISONS.has(keyword)) {
-      this.test(node, cur, env, scope, false);
+      cur.i = this.chain(cur.nodes, cur.i);
+      this.pass(cur, env, scope);
+      this.pass(cur, env, scope);
       if (!cur.nodes[cur.i]) throw new UsagiError('조건문 다음에 할 일이 없네! 실행할 문이나 블록을 써 보자', node);
       this.skip(cur, env, scope);
     } else if (this.isStatementOperator(keyword)) {
       this.unused(node);
       cur.i--;
-      this.expr(cur, env, scope, false);
+      this.pass(cur, env, scope);
     } else {
       throw this.misplaced(node);
     }
+  }
+
+  private pass(cur: Cursor, env: Env, scope: Scope): void {
+    if (this.value(cur, env, scope, false) !== undefined) return;
+    const node = this.next(cur);
+    const word = node.word;
+    switch (word.kind) {
+      case 'tag':
+        this.pass(cur, env, scope);
+        return;
+      case 'funcCall':
+      case 'varCall': {
+        const fn = this.callee(node, env, scope);
+        const arity = this.arity(fn);
+        for (let k = 0; k < arity; k++) {
+          this.argument(node, arity, k, cur);
+          this.pass(cur, env, scope);
+        }
+        return;
+      }
+      case 'keyword': {
+        const keyword = word.keyword;
+        if (keyword === 'match') {
+          this.pass(cur, env, scope);
+          this.arms(node, cur);
+          return;
+        }
+        if (keyword === 'guard') throw this.misplaced(node);
+        const arity = COMPARISONS.has(keyword) ? 4 : OPERATORS.get(keyword);
+        if (arity === undefined) break;
+        if (arity === 4) cur.i = this.chain(cur.nodes, cur.i);
+        for (let k = 0; k < arity; k++) this.pass(cur, env, scope);
+        return;
+      }
+    }
+    throw this.invalid(node);
+  }
+
+  private next(cur: Cursor): Token {
+    const node = cur.nodes[cur.i++];
+    if (!node) throw new UsagiError('값이 와야 하는데 코드가 끝나 버렸어!', cur.nodes[cur.nodes.length - 1]);
+    if (node.kind !== 'token') throw new UsagiError('여기엔 값이 와야 한대!', node);
+    return node;
+  }
+
+  private invalid(node: Token): UsagiError {
+    if (node.word.kind === 'unknown') return new UsagiError(`'${node.text}'... 우사기는 그런 말 안 하잖아!`, node);
+    return new UsagiError(`'${node.text}'... 여기엔 값이 와야 한대!`, node);
+  }
+
+  private argument(at: Token, arity: number, count: number, cur: Cursor): void {
+    const next = cur.nodes[cur.i];
+    if (this.ends(next)) throw new UsagiError(`'${at.text}'에 넘길 인자가 모자라! 매개변수는 ${arity}개인데 인자는 ${count}개야. 마저 넘겨 보자`, at);
+    this.reaches(at, next);
   }
 
   private returns(at: Token, cur: Cursor): boolean {
@@ -263,98 +415,317 @@ export class Session {
     return this.startsExpr(next) && next!.line === at.line;
   }
 
-  private tail(cur: Cursor, env: Env, scope: Scope): Outcome {
-    const node = cur.nodes[cur.i];
-    if (node?.kind === 'token') {
-      const word = node.word;
-      if (word.kind === 'funcCall' || word.kind === 'varCall') {
+  private *tail(cur: Cursor, env: Env, scope: Scope): Task<Outcome> {
+    let finish: Cursor[] | null = null;
+    let outcome: Outcome;
+    for (;;) {
+      const node = cur.nodes[cur.i];
+      const word = node?.kind === 'token' ? node.word : null;
+      if (word?.kind === 'funcCall' || word?.kind === 'varCall') {
         cur.i++;
-        const fn = this.callee(node, env, scope);
-        return { kind: 'tail', fn, args: this.args(fn, node, cur, env, scope, true) };
+        const fn = this.callee(node as Token, env, scope);
+        const args = this.quickArgs(fn, node as Token, cur, env, scope, true) ?? ((yield this.args(fn, node as Token, cur, env, scope)) as Value[]);
+        outcome = { kind: 'tail', fn, args, at: node as Token };
+        break;
       }
-      if (word.kind === 'keyword' && word.keyword === 'pipe') {
-        cur.i++;
-        const value = this.expr(cur, env, scope, true);
-        return { kind: 'tail', fn: this.function(this.expr(cur, env, scope, true), 1, node), args: [value] };
+      if (word?.kind === 'keyword' && word.keyword === 'pipe') {
+        outcome = (yield this.piped(node as Token, cur, env, scope)) as Outcome;
+        break;
       }
-      if (word.kind === 'keyword' && word.keyword === 'match') {
+      if (word?.kind === 'keyword' && word.keyword === 'match') {
         cur.i++;
-        const arm = this.pick(node, this.expr(cur, env, scope, true), this.arms(node, cur), env, scope);
-        const outcome = this.tail(arm.cur, arm.env, scope);
-        this.finished(arm.cur);
-        return outcome;
-      }
-      if (word.kind === 'keyword' && COMPARISONS.has(word.keyword)) {
-        cur.i++;
-        if (this.test(node, cur, env, scope, true)) {
-          const outcome = this.tail(cur, env, scope);
-          this.expr(cur, env, scope, false);
-          return outcome;
+        const value = this.value(cur, env, scope, true) ?? ((yield this.expr(cur, env, scope)) as Value);
+        const arms = this.arms(node as Token, cur);
+        const picked = this.quickPick(node as Token, value, arms, env, scope);
+        const arm = typeof picked === 'number' ? ((yield this.pick(node as Token, value, arms, env, scope, picked)) as Arm) : picked;
+        if (finish) finish.push(arm.cur);
+        else finish = [arm.cur];
+        cur = arm.cur;
+        env = arm.env;
+        const quick = this.quickTail(cur, env, scope);
+        if (quick.kind !== 'resume') {
+          outcome = quick;
+        } else if (quick.after) {
+          outcome = (yield this.resume(quick)) as Outcome;
+        } else {
+          cur = quick.cur;
+          env = quick.env;
+          if (!quick.value) continue;
+          outcome = { kind: 'return', value: (yield this.expr(cur, env, scope)) as Value };
         }
-        this.expr(cur, env, scope, false);
-        return this.tail(cur, env, scope);
+        break;
       }
+      if (word?.kind === 'keyword' && COMPARISONS.has(word.keyword)) {
+        cur.i++;
+        if (this.quickTest(node as Token, cur, env, scope, true) ?? ((yield this.test(node as Token, cur, env, scope)) as boolean)) {
+          const quick = this.quickTail(cur, env, scope);
+          outcome = quick.kind === 'resume' ? ((yield this.resume(quick)) as Outcome) : quick;
+          this.pass(cur, env, scope);
+          break;
+        }
+        this.pass(cur, env, scope);
+        continue;
+      }
+      outcome = { kind: 'return', value: this.value(cur, env, scope, true) ?? ((yield this.expr(cur, env, scope)) as Value) };
+      break;
     }
-    return { kind: 'return', value: this.expr(cur, env, scope, true) };
+    if (finish) for (let k = finish.length - 1; k >= 0; k--) this.finished(finish[k]);
+    return outcome;
   }
 
-  private expr(cur: Cursor, env: Env, scope: Scope, live: boolean): Value {
-    const node = cur.nodes[cur.i++];
-    if (!node) throw new UsagiError('값이 와야 하는데 코드가 끝나 버렸어!', cur.nodes[cur.nodes.length - 1]);
-    if (node.kind === 'lambda') return live ? this.lambda(node, env, scope) : 0n;
-    if (node.kind !== 'token') throw new UsagiError('여기엔 값이 와야 한대!', node);
+  private *resume(resume: Resume): Task<Outcome> {
+    const { cur, env, scope } = resume;
+    const outcome: Outcome = resume.value ? { kind: 'return', value: (yield this.expr(cur, env, scope)) as Value } : ((yield this.tail(cur, env, scope)) as Outcome);
+    this.after(resume.after, scope);
+    return outcome;
+  }
+
+  private after(list: After[] | null, scope: Scope): void {
+    if (!list) return;
+    for (let k = list.length - 1; k >= 0; k--) {
+      const { cur, env, skip } = list[k];
+      if (skip) this.pass(cur, env, scope);
+      else this.finished(cur);
+    }
+  }
+
+  private defer(list: After[] | null, cur: Cursor, env: Env, skip: boolean): After[] {
+    const entry = { cur, env, skip };
+    if (!list) return [entry];
+    list.push(entry);
+    return list;
+  }
+
+  private *piped(at: Token, cur: Cursor, env: Env, scope: Scope): Task<Outcome> {
+    cur.i++;
+    const value = this.value(cur, env, scope, true) ?? ((yield this.expr(cur, env, scope)) as Value);
+    const fn = this.function(this.value(cur, env, scope, true) ?? ((yield this.expr(cur, env, scope)) as Value), 1, at);
+    return { kind: 'tail', fn, args: [value], at };
+  }
+
+  private value(cur: Cursor, env: Env, scope: Scope, live: boolean): Value | undefined {
+    const node = cur.nodes[cur.i];
+    if (node?.kind === 'lambda') {
+      cur.i++;
+      return live ? this.lambda(node, env, scope) : 0n;
+    }
+    if (node?.kind !== 'token') return undefined;
     const word = node.word;
     switch (word.kind) {
       case 'number':
+        cur.i++;
         return word.value;
       case 'atom':
+        cur.i++;
         return { kind: 'atom', index: word.index };
-      case 'tag': {
-        const value = this.expr(cur, env, scope, live);
-        return live ? this.build([{ kind: 'atom', index: word.index }, value]) : 0n;
-      }
       case 'variable': {
+        cur.i++;
         if (!live) return 0n;
         const value = this.lookup(env, word.slot);
         if (value === undefined) throw this.unbound(node, word.slot);
         return value;
       }
       case 'funcRef':
+        cur.i++;
         return live ? this.find(scope, word.index, node) : 0n;
+      case 'tag':
+      case 'keyword':
+        if (this.plain(cur.nodes, cur.i) < 0) return undefined;
+        cur.i++;
+        return this.compute(node, cur, env, scope, live);
+      default:
+        return undefined;
+    }
+  }
+
+  private compute(node: Token, cur: Cursor, env: Env, scope: Scope, live: boolean): Value {
+    const word = node.word;
+    if (word.kind === 'tag') {
+      const value = this.value(cur, env, scope, live)!;
+      return live ? this.build([{ kind: 'atom', index: word.index }, value]) : 0n;
+    }
+    const keyword = (word as { keyword: Keyword }).keyword;
+    if (keyword === 'reference') {
+      const fn = this.reference(node, cur);
+      return live ? fn : 0n;
+    }
+    if (COMPARISONS.has(keyword)) {
+      const holds = this.decide(node, cur, env, scope, live);
+      const yes = this.value(cur, env, scope, live && holds)!;
+      const no = this.value(cur, env, scope, live && !holds)!;
+      return holds ? yes : no;
+    }
+    const arity = OPERATORS.get(keyword)!;
+    const args = new Array<Value>(arity);
+    for (let k = 0; k < arity; k++) args[k] = this.value(cur, env, scope, live)!;
+    return live ? this.operate(keyword, args, node) : 0n;
+  }
+
+  private plain(nodes: Node[], i: number): number {
+    const node = nodes[i];
+    if (node?.kind !== 'token') return node?.kind === 'lambda' ? i + 1 : -1;
+    if (node.size === undefined) {
+      const end = this.extent(nodes, i);
+      node.size = end < 0 ? -1 : end - i;
+    }
+    return node.size < 0 ? -1 : i + node.size;
+  }
+
+  private extent(nodes: Node[], i: number): number {
+    const node = nodes[i];
+    const word = (node as Token).word;
+    if (word.kind === 'number' || word.kind === 'atom' || word.kind === 'variable' || word.kind === 'funcRef') return i + 1;
+    if (word.kind === 'tag') return this.plain(nodes, i + 1);
+    if (word.kind !== 'keyword') return -1;
+    if (word.keyword === 'reference') {
+      let j = i + 1;
+      while (this.comparisonAt(nodes, j)) j++;
+      return j > i + 1 ? j : Math.min(i + 2, nodes.length);
+    }
+    if (COMPARISONS.has(word.keyword)) return this.operands(nodes, this.chain(nodes, i + 1), 4);
+    const arity = OPERATORS.get(word.keyword);
+    if (arity === undefined || CALLERS.has(word.keyword)) return -1;
+    return this.operands(nodes, i + 1, arity);
+  }
+
+  private operands(nodes: Node[], i: number, count: number): number {
+    let j = i;
+    for (let k = 0; k < count && j >= 0; k++) j = this.plain(nodes, j);
+    return j;
+  }
+
+  private chain(nodes: Node[], i: number): number {
+    let j = i;
+    while (this.comparisonAt(nodes, j)) j++;
+    return j;
+  }
+
+  private comparisonAt(nodes: Node[], i: number): boolean {
+    const node = nodes[i];
+    return node?.kind === 'token' && this.isComparison(node);
+  }
+
+  private decide(first: Token, cur: Cursor, env: Env, scope: Scope, live: boolean): boolean {
+    const ops = [(first.word as { keyword: Keyword }).keyword];
+    for (; this.comparisonAt(cur.nodes, cur.i); cur.i++) ops.push(((cur.nodes[cur.i] as Token).word as { keyword: Keyword }).keyword);
+    const left = this.value(cur, env, scope, live)!;
+    const right = this.value(cur, env, scope, live)!;
+    return live && ops.some((op) => this.compare(op, left, right, first));
+  }
+
+  private quickTest(first: Token, cur: Cursor, env: Env, scope: Scope, live: boolean): boolean | undefined {
+    if (this.operands(cur.nodes, this.chain(cur.nodes, cur.i), 2) < 0) return undefined;
+    return this.decide(first, cur, env, scope, live);
+  }
+
+  private argsEnd(fn: Func, nodes: Node[], i: number): number {
+    let j = i;
+    for (let k = this.arity(fn); k > 0 && j >= 0; k--) j = this.plain(nodes, j);
+    return j;
+  }
+
+  private quickArgs(fn: Func, at: Token, cur: Cursor, env: Env, scope: Scope, live: boolean): Value[] | undefined {
+    if (this.argsEnd(fn, cur.nodes, cur.i) < 0) return undefined;
+    const arity = this.arity(fn);
+    const values = new Array<Value>(arity);
+    for (let k = 0; k < arity; k++) {
+      this.reaches(at, cur.nodes[cur.i]);
+      values[k] = this.value(cur, env, scope, live)!;
+    }
+    return values;
+  }
+
+  private quickTail(cur: Cursor, env: Env, scope: Scope): Outcome | Resume {
+    let after: After[] | null = null;
+    for (;;) {
+      const node = cur.nodes[cur.i];
+      const word = node?.kind === 'token' ? node.word : null;
+      if (word?.kind === 'funcCall' || word?.kind === 'varCall') {
+        const fn = this.callee(node as Token, env, scope);
+        if (this.argsEnd(fn, cur.nodes, cur.i + 1) < 0) break;
+        cur.i++;
+        const outcome: Outcome = { kind: 'tail', fn, args: this.quickArgs(fn, node as Token, cur, env, scope, true)!, at: node as Token };
+        this.after(after, scope);
+        return outcome;
+      }
+      if (word?.kind === 'keyword' && COMPARISONS.has(word.keyword)) {
+        if (this.operands(cur.nodes, this.chain(cur.nodes, cur.i + 1), 2) < 0) break;
+        cur.i++;
+        if (this.decide(node as Token, cur, env, scope, true)) after = this.defer(after, cur, env, true);
+        else this.pass(cur, env, scope);
+        continue;
+      }
+      if (word?.kind === 'keyword' && word.keyword === 'match') {
+        const end = this.plain(cur.nodes, cur.i + 1);
+        const block = end < 0 ? undefined : cur.nodes[end];
+        if (block?.kind !== 'block' || !this.branchesOf(block)?.quick) break;
+        cur.i++;
+        const value = this.value(cur, env, scope, true)!;
+        const arm = this.quickPick(node as Token, value, this.arms(node as Token, cur), env, scope) as Arm;
+        after = this.defer(after, arm.cur, null, false);
+        cur = arm.cur;
+        env = arm.env;
+        continue;
+      }
+      if (word?.kind === 'keyword' && word.keyword === 'pipe') break;
+      const value = this.value(cur, env, scope, true);
+      if (value === undefined) return { kind: 'resume', cur, env, scope, value: true, after };
+      this.after(after, scope);
+      return { kind: 'return', value };
+    }
+    return { kind: 'resume', cur, env, scope, value: false, after };
+  }
+
+  private expr(cur: Cursor, env: Env, scope: Scope): Task<Value> {
+    const node = this.next(cur);
+    const word = node.word;
+    switch (word.kind) {
+      case 'tag':
+        return this.tagged(word.index, cur, env, scope);
       case 'funcCall':
       case 'varCall': {
         const fn = this.callee(node, env, scope);
-        const args = this.args(fn, node, cur, env, scope, live);
-        if (!live) return 0n;
-        try {
-          return this.call(fn, args);
-        } catch (err) {
-          throw this.deep(err, node);
-        }
+        const args = this.quickArgs(fn, node, cur, env, scope, true);
+        if (!args) return this.applied(fn, node, cur, env, scope);
+        const quick = this.quick(fn, args);
+        return quick === undefined ? this.call(fn, args, node) : this.constant(quick);
       }
       case 'keyword': {
-        if (word.keyword === 'reference') {
-          const fn = this.reference(node, cur);
-          return live ? fn : 0n;
-        }
-        if (word.keyword === 'match') return this.match(node, cur, env, scope, live);
-        if (word.keyword === 'guard') throw this.misplaced(node);
-        if (COMPARISONS.has(word.keyword)) return this.choose(node, cur, env, scope, live);
-        const arity = OPERATORS.get(word.keyword);
+        const keyword = word.keyword;
+        if (keyword === 'match') return this.match(node, cur, env, scope);
+        if (keyword === 'guard') throw this.misplaced(node);
+        if (COMPARISONS.has(keyword)) return this.choose(node, cur, env, scope);
+        const arity = OPERATORS.get(keyword);
         if (arity === undefined) break;
-        const args: Value[] = [];
-        for (let k = 0; k < arity; k++) args.push(this.expr(cur, env, scope, live));
-        if (!live) return 0n;
-        if (!CALLERS.has(word.keyword)) return this.operate(word.keyword, args, node);
-        try {
-          return this.operate(word.keyword, args, node);
-        } catch (err) {
-          throw this.deep(err, node);
+        if (CALLERS.has(keyword) && this.operands(cur.nodes, cur.i, arity) >= 0) {
+          const args = new Array<Value>(arity);
+          for (let k = 0; k < arity; k++) args[k] = this.value(cur, env, scope, true)!;
+          return this.invoke(keyword, args, node);
         }
+        return this.operation(keyword, arity, node, cur, env, scope);
       }
     }
-    if (word.kind === 'unknown') throw new UsagiError(`'${node.text}'... 우사기는 그런 말 안 하잖아!`, node);
-    throw new UsagiError(`'${node.text}'... 여기엔 값이 와야 한대!`, node);
+    throw this.invalid(node);
+  }
+
+  private *constant(value: Value): Task<Value> {
+    return value;
+  }
+
+  private *tagged(index: number, cur: Cursor, env: Env, scope: Scope): Task<Value> {
+    const value = this.value(cur, env, scope, true) ?? ((yield this.expr(cur, env, scope)) as Value);
+    return this.build([{ kind: 'atom', index }, value]);
+  }
+
+  private *applied(fn: Func, at: Token, cur: Cursor, env: Env, scope: Scope): Task<Value> {
+    const args = (yield this.args(fn, at, cur, env, scope)) as Value[];
+    return this.quick(fn, args) ?? ((yield this.call(fn, args, at)) as Value);
+  }
+
+  private *operation(keyword: Keyword, arity: number, at: Token, cur: Cursor, env: Env, scope: Scope): Task<Value> {
+    const args = new Array<Value>(arity);
+    for (let k = 0; k < arity; k++) args[k] = this.value(cur, env, scope, true) ?? ((yield this.expr(cur, env, scope)) as Value);
+    return CALLERS.has(keyword) ? ((yield this.invoke(keyword, args, at)) as Value) : this.operate(keyword, args, at);
   }
 
   private reference(at: Token, cur: Cursor): Builtin {
@@ -390,19 +761,20 @@ export class Session {
     return this.operate(fn.ops[0], values, fn.at);
   }
 
-  private choose(first: Token, cur: Cursor, env: Env, scope: Scope, live: boolean): Value {
-    const holds = this.test(first, cur, env, scope, live);
-    const yes = this.expr(cur, env, scope, live && holds);
-    const no = this.expr(cur, env, scope, live && !holds);
-    return holds ? yes : no;
+  private *choose(first: Token, cur: Cursor, env: Env, scope: Scope): Task<Value> {
+    const holds = this.quickTest(first, cur, env, scope, true) ?? ((yield this.test(first, cur, env, scope)) as boolean);
+    if (!holds) this.pass(cur, env, scope);
+    const value = this.value(cur, env, scope, true) ?? ((yield this.expr(cur, env, scope)) as Value);
+    if (holds) this.pass(cur, env, scope);
+    return value;
   }
 
-  private match(at: Token, cur: Cursor, env: Env, scope: Scope, live: boolean): Value {
-    const value = this.expr(cur, env, scope, live);
+  private *match(at: Token, cur: Cursor, env: Env, scope: Scope): Task<Value> {
+    const value = this.value(cur, env, scope, true) ?? ((yield this.expr(cur, env, scope)) as Value);
     const arms = this.arms(at, cur);
-    if (!live) return 0n;
-    const arm = this.pick(at, value, arms, env, scope);
-    const result = this.expr(arm.cur, arm.env, scope, true);
+    const picked = this.quickPick(at, value, arms, env, scope);
+    const arm = typeof picked === 'number' ? ((yield this.pick(at, value, arms, env, scope, picked)) as Arm) : picked;
+    const result = this.value(arm.cur, arm.env, scope, true) ?? ((yield this.expr(arm.cur, arm.env, scope)) as Value);
     this.finished(arm.cur);
     return result;
   }
@@ -412,38 +784,99 @@ export class Session {
     const { BlockStart, BlockEnd } = this.words.lang;
     if (block?.kind !== 'block') throw new UsagiError(`'${at.text}' 다음엔 값 하나와 '${BlockStart}' … '${BlockEnd}' 블록이 와야 한대!`, block ?? at);
     cur.i++;
+    const known = this.branchesOf(block);
+    if (known) return known.arms;
     const [first] = block.body;
     if (!first) throw new UsagiError('분기가 하나도 없네! 패턴과 값을 한 줄에 하나씩 써 보자', block);
-    if (first.line === block.line) throw new UsagiError(`분기는 '${BlockStart}' 다음 줄부터 한 줄에 하나씩 써 보자`, first);
+    throw new UsagiError(`분기는 '${BlockStart}' 다음 줄부터 한 줄에 하나씩 써 보자`, first);
+  }
+
+  private branchesOf(block: Block): Branches | null {
+    let known = this.branches.get(block);
+    if (known === undefined) {
+      known = this.divide(block);
+      this.branches.set(block, known);
+    }
+    return known;
+  }
+
+  private divide(block: Block): Branches | null {
+    const [first] = block.body;
+    if (!first || first.line === block.line) return null;
     const base = first.kind === 'token' ? first.indent : first.col;
     const arms: Node[][] = [];
     for (const node of block.body) {
       if (!arms.length || (node.kind === 'token' && node.col === node.indent && node.indent <= base)) arms.push([]);
       arms[arms.length - 1].push(node);
     }
-    return arms;
+    return { arms, quick: arms.every((nodes) => this.plainArm(nodes)) };
   }
 
-  private pick(at: Token, value: Value, arms: Node[][], env: Env, scope: Scope): Arm {
-    for (const nodes of arms) {
-      const cur = { nodes, i: 0 };
-      const shape = this.shape(cur, at, []);
-      const bound = this.fits(shape, value, env);
-      if (bound === undefined || !this.guard(cur, bound, scope)) continue;
-      if (cur.i >= nodes.length) throw new UsagiError('분기에 결과가 없네! 패턴 다음에 값을 써 보자', nodes[0]);
-      return { cur, env: bound };
-    }
-    throw new UsagiError(`맞는 분기가 없네... ${this.show(value)} 말이야! 마지막 분기를 '${this.words.lang.Wildcard}'로 두면 돼`, at);
-  }
-
-  private guard(cur: Cursor, env: Env, scope: Scope): boolean {
-    const node = cur.nodes[cur.i];
+  private plainArm(nodes: Node[]): boolean {
+    const i = this.patternEnd(nodes, 0);
+    if (i < 0) return false;
+    const node = nodes[i];
     if (node?.kind !== 'token' || node.word.kind !== 'keyword' || node.word.keyword !== 'guard') return true;
+    return this.comparisonAt(nodes, i + 1) && this.operands(nodes, this.chain(nodes, i + 1), 2) >= 0;
+  }
+
+  private patternEnd(nodes: Node[], i: number): number {
+    const node = nodes[i];
+    if (node?.kind !== 'token') return -1;
+    const word = node.word;
+    if (word.kind === 'number' || word.kind === 'atom' || word.kind === 'variable') return i + 1;
+    if (word.kind === 'tag') return this.patternEnd(nodes, i + 1);
+    if (word.kind !== 'keyword') return -1;
+    if (word.keyword === 'wildcard' || word.keyword === 'empty') return i + 1;
+    if (word.keyword !== 'cons') return -1;
+    const head = this.patternEnd(nodes, i + 1);
+    return head < 0 ? -1 : this.patternEnd(nodes, head);
+  }
+
+  private quickPick(at: Token, value: Value, arms: Node[][], env: Env, scope: Scope): Arm | number {
+    for (let k = 0; k < arms.length; k++) {
+      const cur = { nodes: arms[k], i: 0 };
+      const bound = this.fits(this.shape(cur, at, []), value, env);
+      if (bound === undefined) continue;
+      const first = this.guarded(cur);
+      if (first) {
+        if (this.operands(cur.nodes, this.chain(cur.nodes, cur.i), 2) < 0) return k;
+        if (!this.decide(first, cur, bound, scope, true)) continue;
+      }
+      return this.chosen(cur, bound);
+    }
+    throw this.unmatched(value, at);
+  }
+
+  private *pick(at: Token, value: Value, arms: Node[][], env: Env, scope: Scope, from: number): Task<Arm> {
+    for (let k = from; k < arms.length; k++) {
+      const cur = { nodes: arms[k], i: 0 };
+      const bound = this.fits(this.shape(cur, at, []), value, env);
+      if (bound === undefined) continue;
+      const first = this.guarded(cur);
+      if (first && !(this.quickTest(first, cur, bound, scope, true) ?? ((yield this.test(first, cur, bound, scope)) as boolean))) continue;
+      return this.chosen(cur, bound);
+    }
+    throw this.unmatched(value, at);
+  }
+
+  private chosen(cur: Cursor, env: Env): Arm {
+    if (cur.i >= cur.nodes.length) throw new UsagiError('분기에 결과가 없네! 패턴 다음에 값을 써 보자', cur.nodes[0]);
+    return { cur, env };
+  }
+
+  private unmatched(value: Value, at: Token): UsagiError {
+    return new UsagiError(`맞는 분기가 없네... ${this.show(value)} 말이야! 마지막 분기를 '${this.words.lang.Wildcard}'로 두면 돼`, at);
+  }
+
+  private guarded(cur: Cursor): Token | null {
+    const node = cur.nodes[cur.i];
+    if (node?.kind !== 'token' || node.word.kind !== 'keyword' || node.word.keyword !== 'guard') return null;
     cur.i++;
     const first = cur.nodes[cur.i];
     if (first?.kind !== 'token' || !this.isComparison(first)) throw new UsagiError(`'${node.text}' 다음엔 비교 연산자와 두 값이 와야 한대!`, node);
     cur.i++;
-    return this.test(first, cur, env, scope, true);
+    return first;
   }
 
   private finished(cur: Cursor): void {
@@ -510,8 +943,6 @@ export class Session {
       }
       case 'arguments':
         return this.build((this.io.args ?? []).map((arg) => this.string(arg)));
-      case 'import':
-        return this.import(args[0], at);
       case 'show':
         return this.string(this.show(args[0]));
       case 'parse':
@@ -557,38 +988,6 @@ export class Session {
         const right = this.items(args[1], at);
         return this.build(left.slice(0, right.length).map((item, k) => this.build([item, right[k]])));
       }
-      case 'map': {
-        const fn = this.function(args[0], 1, at);
-        return this.build(this.items(args[1], at).map((item) => this.call(fn, [item])));
-      }
-      case 'filter': {
-        const fn = this.function(args[0], 1, at);
-        return this.build(this.items(args[1], at).filter((item) => this.holds(fn, item, at)));
-      }
-      case 'fold': {
-        const fn = this.function(args[0], 2, at);
-        return this.items(args[2], at).reduce((acc, item) => this.call(fn, [acc, item]), args[1]);
-      }
-      case 'flatMap': {
-        const fn = this.function(args[0], 1, at);
-        const items: Value[] = [];
-        for (const item of this.items(args[1], at)) {
-          for (let list = this.yielded(this.call(fn, [item]), at); list.kind === 'cons'; list = list.tail) items.push(list.head);
-        }
-        return this.build(items);
-      }
-      case 'any':
-        return this.search(this.function(args[0], 1, at), args[1], true, at) === undefined ? 0n : 1n;
-      case 'all':
-        return this.search(this.function(args[0], 1, at), args[1], false, at) === undefined ? 1n : 0n;
-      case 'find': {
-        const found = this.search(this.function(args[0], 1, at), args[1], true, at);
-        return found === undefined ? EMPTY : this.build([found]);
-      }
-      case 'sort': {
-        const fn = this.function(args[0], 2, at);
-        return this.build(this.sort(this.items(args[1], at), fn, at));
-      }
       case 'partial': {
         const fn = this.func(args[0], at);
         if (this.arity(fn) === 0) throw new UsagiError(`'${at.text}'에 넘긴 함수는 매개변수가 1개 이상이어야 한대!`, at);
@@ -596,8 +995,6 @@ export class Session {
       }
       case 'compose':
         return { kind: 'composed', name: at.text, first: this.func(args[0], at), then: this.function(args[1], 1, at) };
-      case 'pipe':
-        return this.call(this.function(args[1], 1, at), [args[0]]);
       case 'isInteger':
         return typeof args[0] === 'bigint' ? 1n : 0n;
       case 'isList':
@@ -614,6 +1011,64 @@ export class Session {
       default:
         return this.arithmetic(keyword, args[0], args[1], at);
     }
+  }
+
+  private *invoke(keyword: Keyword, args: Value[], at: Token): Task<Value> {
+    if (keyword === 'import') return (yield this.import(args[0], at)) as Value;
+    if (keyword === 'pipe') {
+      const fn = this.function(args[1], 1, at);
+      return this.quick(fn, [args[0]]) ?? ((yield this.call(fn, [args[0]], at)) as Value);
+    }
+    if (keyword === 'fold') {
+      const fn = this.function(args[0], 2, at);
+      let acc = args[1];
+      for (const item of this.items(args[2], at)) acc = this.quick(fn, [acc, item]) ?? ((yield this.call(fn, [acc, item], at)) as Value);
+      return acc;
+    }
+    if (keyword === 'sort') {
+      const fn = this.function(args[0], 2, at);
+      let sorted = this.items(args[1], at);
+      for (let width = 1; width < sorted.length; width *= 2) {
+        const merged: Value[] = [];
+        for (let start = 0; start < sorted.length; start += 2 * width) {
+          const middle = Math.min(start + width, sorted.length);
+          const end = Math.min(start + 2 * width, sorted.length);
+          let i = start;
+          let j = middle;
+          while (i < middle && j < end) {
+            const pair = [sorted[j], sorted[i]];
+            const result = this.quick(fn, pair) ?? ((yield this.call(fn, pair, at)) as Value);
+            merged.push(this.before(result, at) ? sorted[j++] : sorted[i++]);
+          }
+          while (i < middle) merged.push(sorted[i++]);
+          while (j < end) merged.push(sorted[j++]);
+        }
+        sorted = merged;
+      }
+      return this.build(sorted);
+    }
+    const fn = this.function(args[0], 1, at);
+    const items: Value[] = [];
+    for (let list = this.list(args[1], at); list.kind === 'cons'; list = list.tail) {
+      const result = this.quick(fn, [list.head]) ?? ((yield this.call(fn, [list.head], at)) as Value);
+      if (keyword === 'map') {
+        items.push(result);
+      } else if (keyword === 'flatMap') {
+        for (let part = this.yielded(result, at); part.kind === 'cons'; part = part.tail) items.push(part.head);
+      } else {
+        const holds = this.integer(result, at) !== 0n;
+        if (keyword === 'filter') {
+          if (holds) items.push(list.head);
+        } else if (keyword === 'all') {
+          if (!holds) return 0n;
+        } else if (holds) {
+          return keyword === 'any' ? 1n : this.build([list.head]);
+        }
+      }
+    }
+    if (keyword === 'any') return 0n;
+    if (keyword === 'all') return 1n;
+    return this.build(items);
   }
 
   private line(): List | null {
@@ -683,37 +1138,7 @@ export class Session {
     return count;
   }
 
-  private holds(fn: Func, item: Value, at: Token): boolean {
-    return this.integer(this.call(fn, [item]), at) !== 0n;
-  }
-
-  private search(fn: Func, value: Value, wanted: boolean, at: Token): Value | undefined {
-    for (let list = this.list(value, at); list.kind === 'cons'; list = list.tail) {
-      if (this.holds(fn, list.head, at) === wanted) return list.head;
-    }
-    return undefined;
-  }
-
-  private sort(items: Value[], fn: Func, at: Token): Value[] {
-    let sorted = items;
-    for (let width = 1; width < sorted.length; width *= 2) {
-      const merged: Value[] = [];
-      for (let start = 0; start < sorted.length; start += 2 * width) {
-        const middle = Math.min(start + width, sorted.length);
-        const end = Math.min(start + 2 * width, sorted.length);
-        let i = start;
-        let j = middle;
-        while (i < middle && j < end) merged.push(this.before(fn, sorted[j], sorted[i], at) ? sorted[j++] : sorted[i++]);
-        while (i < middle) merged.push(sorted[i++]);
-        while (j < end) merged.push(sorted[j++]);
-      }
-      sorted = merged;
-    }
-    return sorted;
-  }
-
-  private before(fn: Func, first: Value, second: Value, at: Token): boolean {
-    const result = this.call(fn, [first, second]);
+  private before(result: Value, at: Token): boolean {
     if (result === 1n || result === 0n) return result === 1n;
     const shown = typeof result === 'bigint' ? this.subject(result) : this.kind(result);
     throw new UsagiError(`'${at.text}'에 넘긴 함수는 1이나 0을 반환해야 하는데 ${shown} 나왔네!`, at);
@@ -769,14 +1194,12 @@ export class Session {
     return fn.kind === 'closure' ? fn.params.length : fn.arity;
   }
 
-  private args(fn: Func, at: Token, cur: Cursor, env: Env, scope: Scope, live: boolean): Value[] {
+  private *args(fn: Func, at: Token, cur: Cursor, env: Env, scope: Scope): Task<Value[]> {
     const arity = this.arity(fn);
-    const values: Value[] = [];
-    while (values.length < arity) {
-      const next = cur.nodes[cur.i];
-      if (this.ends(next)) throw new UsagiError(`'${at.text}'에 넘길 인자가 모자라! 매개변수는 ${arity}개인데 인자는 ${values.length}개야. 마저 넘겨 보자`, at);
-      this.reaches(at, next);
-      values.push(this.expr(cur, env, scope, live));
+    const values = new Array<Value>(arity);
+    for (let k = 0; k < arity; k++) {
+      this.argument(at, arity, k, cur);
+      values[k] = this.value(cur, env, scope, true) ?? ((yield this.expr(cur, env, scope)) as Value);
     }
     return values;
   }
@@ -809,29 +1232,60 @@ export class Session {
     return { ...fn, params: rest, env: { slot, value, next: fn.env } };
   }
 
-  private call(fn: Func, args: Value[]): Value {
+  private quick(fn: Func, args: Value[]): Value | undefined {
+    if (fn.kind !== 'builtin' || (fn.ops.length > 0 && CALLERS.has(fn.ops[0]))) return undefined;
+    return this.apply(fn, args);
+  }
+
+  private *call(fn: Func, args: Value[], at?: Token): Task<Value> {
+    if (this.depth >= DEPTH) throw new UsagiError(this.tooDeep(), at);
+    this.depth++;
+    let result: Value | undefined;
     for (;;) {
-      if (fn.kind === 'builtin') return this.apply(fn, args);
+      if (fn.kind === 'closure') {
+        const cur = { nodes: fn.body, i: 0 };
+        let outcome = this.enter(fn, args, cur);
+        if (outcome.kind === 'more') {
+          outcome = (yield this.sequence(cur, outcome.env, outcome.scope, outcome.first)) as Outcome;
+        } else if (outcome.kind === 'resume') {
+          const resume = outcome;
+          outcome = resume.value ? { kind: 'return', value: (yield this.expr(resume.cur, resume.env, resume.scope)) as Value } : ((yield this.tail(resume.cur, resume.env, resume.scope)) as Outcome);
+          this.after(resume.after, resume.scope);
+        }
+        if (outcome.kind === 'tail') {
+          fn = outcome.fn;
+          args = outcome.args;
+          continue;
+        }
+        result = outcome.kind === 'return' ? outcome.value : 0n;
+        break;
+      }
       if (fn.kind === 'composed') {
-        args = [this.call(fn.first, args)];
+        args = [this.quick(fn.first, args) ?? ((yield this.call(fn.first, args, at)) as Value)];
         fn = fn.then;
         continue;
       }
       if (fn.kind === 'flipped') {
-        const [first, second, ...rest] = [...fn.bound, ...args];
-        args = [second, first, ...rest];
+        args = this.swap(fn, args);
         fn = fn.fn;
         continue;
       }
-      let env = fn.env;
-      fn.params.forEach((slot, k) => {
-        env = { slot, value: args[k], next: env };
-      });
-      const outcome = this.block(fn.body, env, fn.scope);
-      if (outcome.kind !== 'tail') return outcome.kind === 'return' ? outcome.value : 0n;
-      fn = outcome.fn;
-      args = outcome.args;
+      result = this.quick(fn, args) ?? ((yield this.invoke(fn.ops[0], [...fn.bound, ...args], fn.at)) as Value);
+      break;
     }
+    this.depth--;
+    return result;
+  }
+
+  private enter(fn: Closure, args: Value[], cur: Cursor): Settled {
+    let env = fn.env;
+    for (let k = 0; k < fn.params.length; k++) env = { slot: fn.params[k], value: args[k], next: env };
+    return this.settle(cur, env, this.hoist(fn.body, env, fn.scope));
+  }
+
+  private swap(fn: Flipped, args: Value[]): Value[] {
+    const [first, second, ...rest] = [...fn.bound, ...args];
+    return [second, first, ...rest];
   }
 
   private lambda(node: Lambda, env: Env, scope: Scope): Closure {
@@ -949,7 +1403,7 @@ export class Session {
     return new UsagiError(`'${token.text}'... 처음 보는 변수래! 글자 수가 ${slot}인 변수는 정의되지 않았어`, token);
   }
 
-  private import(name: Value, at: Token): Value {
+  private *import(name: Value, at: Token): Task<Value> {
     if (!this.isAtom(name)) throw new UsagiError(`'${at.text}'에는 모듈 이름인 아톰이 와야 하는데 ${this.kind(name)} 왔네!`, at);
     const done = this.modules.get(name.index);
     if (done !== undefined) return done;
@@ -964,8 +1418,8 @@ export class Session {
     this.loading.push(name.index);
     try {
       const nodes = parse(source, this.words, file);
-      const outcome = this.sequence({ nodes, i: 0 }, null, this.hoist(nodes, null, null));
-      const value = outcome.kind === 'return' ? outcome.value : outcome.kind === 'tail' ? this.call(outcome.fn, outcome.args) : 0n;
+      const outcome = (yield this.sequence({ nodes, i: 0 }, null, this.hoist(nodes, null, null))) as Outcome;
+      const value = outcome.kind === 'return' ? outcome.value : outcome.kind === 'tail' ? ((yield this.call(outcome.fn, outcome.args, outcome.at)) as Value) : 0n;
       this.modules.set(name.index, value);
       return value;
     } finally {
@@ -974,15 +1428,7 @@ export class Session {
   }
 
   private tooDeep(): string {
-    return `너무 깊이 들어갔어~ 괜찮아, '${this.words.lang.Return}' 바로 뒤에서 부르는 꼬리 호출로 바꾸면 깊이 제한이 없어!`;
-  }
-
-  private deep(err: unknown, at: Token): unknown {
-    try {
-      return overflowed(err) ? new UsagiError(this.tooDeep(), at) : err;
-    } catch {
-      return err;
-    }
+    return `너무 깊이 들어갔어~ 함수 호출이 ${DEPTH / 10_000}만 단계를 넘게 겹쳤대! 재귀가 끝나는지 먼저 보고, 끝나는 재귀라면 '${this.words.lang.Return}' 바로 뒤에서 부르는 꼬리 호출로 바꾸면 돼`;
   }
 
   private misplaced(token: Token): UsagiError {
