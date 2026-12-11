@@ -54,6 +54,19 @@ describe('ura 명령', () => {
     assert.equal(result.status, 1);
   });
 
+  test('함수 안에서 난 오류는 부른 자리까지 알린다', () => {
+    const result = ura([file('trace.yaha', '우라-야하! 하아! 우\n푸루야 유후후 우\n하아?\n미이이야하 하아- 우이\n')]);
+    assert.equal(result.stderr, "하아? 하아? (2줄 5칸) '유후후'... 빈 리스트에는 첫 원소가 없어!\n  (4줄 7칸) '하아-'에서 불렀어\n");
+    assert.equal(result.status, 1);
+  });
+
+  test('미야하는 표준 오류로 내보낸다', () => {
+    const result = ura([file('peek.yaha', '미이이야하 푸릿 미야하 야하!! 야하!!!\n')]);
+    assert.equal(result.stdout, '5\n');
+    assert.equal(result.stderr, '(1줄 10칸) 2\n');
+    assert.equal(result.status, 0);
+  });
+
   test('실행한 파일과 같은 폴더에서 모듈을 읽는다', () => {
     const dir = join(folder, 'project');
     mkdirSync(dir, { recursive: true });

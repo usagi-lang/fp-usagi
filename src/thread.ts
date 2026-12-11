@@ -3,13 +3,14 @@ import { join } from 'node:path';
 import { parentPort, workerData } from 'node:worker_threads';
 import { Session } from './interpreter.ts';
 import type { IO } from './interpreter.ts';
-import { UsagiError } from './error.ts';
+import { UsagiError, explain, peeked } from './error.ts';
 
 export type Options = { interactive: boolean; tty: boolean };
 export type Job = { source: string; args?: string[]; dir?: string };
 export type Reply =
   | { kind: 'out'; text: string }
   | { kind: 'warn'; message: string }
+  | { kind: 'peek'; message: string }
   | { kind: 'done' }
   | { kind: 'error'; message: string };
 
@@ -72,6 +73,10 @@ const io: IO = {
     flush();
     reply({ kind: 'warn', message });
   },
+  peek: (peek) => {
+    flush();
+    reply({ kind: 'peek', message: peeked(peek) });
+  },
 };
 const session = new Session(io);
 
@@ -85,6 +90,6 @@ port.on('message', ({ source, args = [], dir }: Job) => {
   } catch (err) {
     flush();
     if (!(err instanceof UsagiError)) throw err;
-    reply({ kind: 'error', message: err.message });
+    reply({ kind: 'error', message: explain(err) });
   }
 });

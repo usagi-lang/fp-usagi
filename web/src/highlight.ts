@@ -11,6 +11,7 @@ const KEYWORD_CLASS: Record<Keyword, string> = {
   textPrint: 'io',
   linePrint: 'io',
   show: 'io',
+  peek: 'io',
   input: 'io',
   readLine: 'io',
   readLines: 'io',

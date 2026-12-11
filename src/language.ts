@@ -6,6 +6,7 @@ export type Language = {
   TextPrint: string;
   LinePrint: string;
   Show: string;
+  Peek: string;
   Input: string;
   ReadLine: string;
   ReadLines: string;
@@ -76,6 +77,7 @@ export const LANGUAGE: Language = {
   TextPrint: '미이이이이야하',
   LinePrint: '미이이이이이야하',
   Show: '미이야하',
+  Peek: '미야하',
   Input: '야푸',
   ReadLine: '야푸푸',
   ReadLines: '야푸푸푸',

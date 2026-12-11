@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Session, run } from '../src/interpreter.ts';
 import { encodeList, encodeNumber, encodeText } from '../src/encode.ts';
-import { UsagiError } from '../src/error.ts';
-import type { Warning } from '../src/error.ts';
+import { UsagiError, explain } from '../src/error.ts';
+import type { Peek, Warning } from '../src/error.ts';
 
 function io(input: string, args: string[] = []) {
   const chars = [...input].map((c) => c.codePointAt(0)!);
@@ -1046,6 +1046,140 @@ describe('중단과 확인', () => {
     assert.equal(exec(lines('미야아아 유후 우랏 유후 우 우이 유후 우랏 유후 야하!!! 우이', '미이이야하 우')), '3\n');
     assert.equal(exec(lines('미야아아 유후 야하! 우 유후 야하! 우이', '미이이야하 우')), '[]\n');
     fails('미야아아 유후 우랏 유후 우 우이 유후 우라랏 유후 야하!!!!! 우이', '패턴에 안 맞는 값이네... [우라랏, 5] 말이야!');
+  });
+});
+
+describe('호출 경로', () => {
+  const divide = lines('우라-야하! 하아! 우', '푸루야 푸리리리릿 야하!!!!!!!!!!!! 우', '하아?');
+
+  function traced(source: string, files: Record<string, string> = {}): string {
+    try {
+      project(source, files);
+    } catch (err) {
+      if (err instanceof UsagiError) return explain(err);
+      throw err;
+    }
+    assert.fail('오류가 나야 한다');
+  }
+
+  test('함수 밖에서 난 오류에는 경로가 없다', () => {
+    assert.equal(traced('미이이야하 유후후 우이\n'), "하아? 하아? (1줄 7칸) '유후후'... 빈 리스트에는 첫 원소가 없어!");
+  });
+
+  test('모듈 함수를 부른 자리를 알려 준다', () => {
+    const source = lines('미야아아 우 야푸푸푸푸푸 우랏', '미이이야하 우- 야하!!!', '미이이야하 우- 야하');
+    assert.equal(
+      traced(source, { '우랏.yaha': divide + '푸루야 하아\n' }),
+      ['하아? 하아? (우랏.yaha 2줄 5칸) 0으로 나누라는 거야!? 0으로는 나눌 수 없어', "  (3줄 7칸) '우-'에서 불렀어"].join('\n'),
+    );
+  });
+
+  test('리스트 함수가 부른 자리를 알려 준다', () => {
+    assert.equal(
+      traced(divide + '미이이야하 야앗 하아 유후후후후 이야하! 야하!\n'),
+      ['하아? 하아? (2줄 5칸) 0으로 나누라는 거야!? 0으로는 나눌 수 없어', "  (4줄 7칸) '야앗'에서 불렀어"].join('\n'),
+    );
+  });
+
+  test('같은 자리에서 되풀이한 호출은 한 줄로 줄인다', () => {
+    const sum = lines('우라-야하! 하아! 우', '푸루 우 야하 푸루야 야하', '푸루야 푸릿 우 하아- 푸리릿 우 야하!', '하아?');
+    assert.deepEqual(traced(sum + `미이이야하 하아- ${encodeNumber(500000n)}\n`).split('\n').slice(1), ["  (3줄 10칸) '하아-'에서 49만 9999번 불렀어", "  (5줄 7칸) '하아-'에서 불렀어"]);
+  });
+
+  test('10줄이 넘으면 안쪽 8줄과 바깥쪽 2줄만 보여 준다', () => {
+    const source = lines(
+      '우라-야하! 하아! 우',
+      '푸루 우 야하 푸루야 유후후 우이',
+      '푸루야 푸릿 야하! 하아아- 푸리릿 우 야하!',
+      '하아?',
+      '우라-야하! 하아아! 우',
+      '푸루야 푸릿 야하! 하아- 우',
+      '하아아?',
+      '',
+      `미이이야하 하아- ${encodeNumber(20n)}`,
+    );
+    const steps = traced(source).split('\n').slice(1);
+    assert.equal(steps.length, 11);
+    assert.deepEqual(steps.slice(0, 2), ["  (6줄 12칸) '하아-'에서 불렀어", "  (3줄 12칸) '하아아-'에서 불렀어"]);
+    assert.deepEqual(steps.slice(8), ['  … 가운데 31줄은 줄였어', "  (3줄 12칸) '하아아-'에서 불렀어", "  (9줄 7칸) '하아-'에서 불렀어"]);
+  });
+
+  test('꼬리 호출로 넘어간 함수는 처음 부른 자리로 나온다', () => {
+    const source = lines('우라-야하! 하아! 우 우라', '푸루 우 야하 푸루야 유후후 우이', '푸루야 하아- 푸리릿 우 야하! 우라', '하아?', '', '미이이야하 하아- 야하!!! 야하');
+    assert.deepEqual(traced(source).split('\n').slice(1), ["  (6줄 7칸) '하아-'에서 불렀어"]);
+  });
+
+  test('합성한 함수는 한 번 부른 것으로 센다', () => {
+    assert.deepEqual(traced(divide + '미야아아 우 후으응 하아 하아\n미이이야하 우- 야하\n').split('\n').slice(1), ["  (5줄 7칸) '우-'에서 불렀어"]);
+  });
+
+  test('합성한 함수로 재귀하다 깊이 멈춰도 위치가 남는다', () => {
+    const source = lines('우라-야하! 하아! 우', '미야아아 우라 후으응 하아 이 유후후', '푸루야 푸릿 야하! 우라- 우', '하아?', '미이이야하 하아- 야하');
+    const [message, inner, outer, ...rest] = traced(source).split('\n');
+    assert.match(message, /^하아\? 하아\? \(3줄 12칸\) 너무 깊이 들어갔어~/);
+    assert.match(inner, /^ {2}\(3줄 12칸\) '우라-'에서 24만 9999번 불렀어$/);
+    assert.equal(outer, "  (5줄 7칸) '하아-'에서 불렀어");
+    assert.deepEqual(rest, []);
+  });
+
+  test('모듈을 불러오다 난 오류는 불러온 자리를 알려 준다', () => {
+    assert.equal(
+      traced('미야아아 야 야푸푸푸푸푸 우랏\n', { '우랏.yaha': '미이이야하 유후후 우이\n' }),
+      ["하아? 하아? (우랏.yaha 1줄 7칸) '유후후'... 빈 리스트에는 첫 원소가 없어!", "  (1줄 8칸) '야푸푸푸푸푸'에서 불러왔어"].join('\n'),
+    );
+  });
+
+  test('세션은 실행마다 경로를 새로 센다', () => {
+    const session = new Session(io('').io);
+    session.run(divide);
+    assert.throws(() => session.run('미이이야하 하아- 야하\n'), (err: unknown) => err instanceof UsagiError && err.trace.length === 1);
+    assert.throws(() => session.run('미이이야하 유후후 우이\n'), (err: unknown) => err instanceof UsagiError && err.trace.length === 0);
+  });
+});
+
+describe('값 들여다보기', () => {
+  function peeks(source: string, files: Record<string, string> = {}): { text: string; peeked: Peek[]; warned: Warning[] } {
+    const peeked: Peek[] = [];
+    const warned: Warning[] = [];
+    let text = '';
+    run(source, { write: (chunk) => { text += chunk; }, read: () => -1, load: (file) => files[file] ?? null, warn: (warning) => warned.push(warning), peek: (peek) => peeked.push(peek) });
+    return { text, peeked, warned };
+  }
+
+  test('값을 위치와 함께 내보내고 그대로 반환한다', () => {
+    assert.deepEqual(peeks('미이이야하 푸릿 미야하 야하!! 야하!!!\n'), { text: '5\n', peeked: [{ text: '2', pos: { line: 1, col: 10 } }], warned: [] });
+  });
+
+  test('리스트와 함수도 미이이야하처럼 보여 준다', () => {
+    const { peeked } = peeks(lines('우라-야하! 하아! 우', '푸루야 우', '하아?', '미야아아 우 미야하 유후후후후 야하! 야하!!!', '미야아아 우라 미야하 하아'));
+    assert.deepEqual(peeked.map((peek) => peek.text), ['[1, 2, 3]', '하아']);
+  });
+
+  test('문으로 써도 경고하지 않는다', () => {
+    const { peeked, warned } = peeks('미야하 유후 야하! 우이\n');
+    assert.deepEqual(peeked, [{ text: '[1]', pos: { line: 1, col: 1 } }]);
+    assert.deepEqual(warned, []);
+  });
+
+  test('이 미야하는 매개변수가 1개인 함수다', () => {
+    const { text, peeked } = peeks('미이이야하 야앗 이 미야하 유후후후후 야하! 야하!!!\n');
+    assert.equal(text, '[1, 2, 3]\n');
+    assert.deepEqual(peeked, [1, 2, 3].map((n) => ({ text: String(n), pos: { line: 1, col: 12 } })));
+  });
+
+  test('고르지 않은 분기의 값은 내보내지 않는다', () => {
+    const { text, peeked } = peeks('미이이야하 푸루 야하 야하 미야하 야하! 미야하 야하!!\n');
+    assert.equal(text, '1\n');
+    assert.deepEqual(peeked.map((peek) => peek.text), ['1']);
+  });
+
+  test('모듈 안에서는 파일 이름이 붙는다', () => {
+    const { peeked } = peeks('미야아아 야 야푸푸푸푸푸 우랏\n', { '우랏.yaha': '미야하 야하!!!!!!!\n' });
+    assert.deepEqual(peeked, [{ text: '7', pos: { line: 1, col: 1, file: '우랏.yaha' } }]);
+  });
+
+  test('peek가 없는 IO에서는 아무것도 내보내지 않는다', () => {
+    assert.equal(exec('미이이야하 미야하 야하!!\n'), '2\n');
   });
 });
 

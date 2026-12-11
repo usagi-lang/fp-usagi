@@ -4,8 +4,8 @@ import type { Keyword } from './words.ts';
 import { parse } from './parser.ts';
 import type { Block, Lambda, Node } from './parser.ts';
 import type { Token } from './lexer.ts';
-import { UsagiError, warning } from './error.ts';
-import type { Warning } from './error.ts';
+import { UsagiError, noted, warning } from './error.ts';
+import type { Peek, Warning } from './error.ts';
 
 export type IO = {
   write(text: string): void;
@@ -14,6 +14,7 @@ export type IO = {
   load?(file: string): string | null;
   missing?: string;
   warn?(warning: Warning): void;
+  peek?(peek: Peek): void;
 };
 
 type Env = { slot: number; value: Value; next: Env } | null;
@@ -58,6 +59,7 @@ const OPERATORS = new Map<Keyword, number>([
   ['arguments', 0],
   ['import', 1],
   ['show', 1],
+  ['peek', 1],
   ['parse', 1],
   ['crash', 1],
   ['empty', 0],
@@ -117,6 +119,7 @@ export class Session {
   private modules = new Map<number, Value>();
   private loading: number[] = [];
   private depth = 0;
+  private frames = new Array<Token | undefined>(64).fill(undefined);
   private branches = new WeakMap<Block, Branches | null>();
 
   constructor(io: IO) {
@@ -133,7 +136,18 @@ export class Session {
       if (outcome.kind === 'done') this.env = outcome.env;
       if (outcome.kind === 'tail') this.drive(this.call(outcome.fn, outcome.args, outcome.at));
     } catch (err) {
-      throw overflowed(err) ? new UsagiError('너무 깊이 들어갔어~ 값이나 식이 너무 깊이 겹쳐 있대!') : err;
+      if (overflowed(err)) throw new UsagiError('너무 깊이 들어갔어~ 값이나 식이 너무 깊이 겹쳐 있대!');
+      if (err instanceof UsagiError) this.trace(err);
+      throw err;
+    }
+  }
+
+  private trace(err: UsagiError): void {
+    for (let k = this.depth - 1; k >= 0; k--) {
+      const at = this.frames[k];
+      if (!at) continue;
+      const imported = at.word.kind === 'keyword' && at.word.keyword === 'import';
+      err.through(imported ? 'import' : 'call', at, at.text);
     }
   }
 
@@ -945,6 +959,9 @@ export class Session {
         return this.build((this.io.args ?? []).map((arg) => this.string(arg)));
       case 'show':
         return this.string(this.show(args[0]));
+      case 'peek':
+        this.io.peek?.(noted(this.show(args[0]), at));
+        return args[0];
       case 'parse':
         return this.parse(this.items(args[0], at));
       case 'split':
@@ -1239,7 +1256,8 @@ export class Session {
 
   private *call(fn: Func, args: Value[], at?: Token): Task<Value> {
     if (this.depth >= DEPTH) throw new UsagiError(this.tooDeep(), at);
-    this.depth++;
+    if (this.depth === this.frames.length) this.frames.length *= 2;
+    this.frames[this.depth++] = at;
     let result: Value | undefined;
     for (;;) {
       if (fn.kind === 'closure') {
@@ -1261,7 +1279,13 @@ export class Session {
         break;
       }
       if (fn.kind === 'composed') {
-        args = [this.quick(fn.first, args) ?? ((yield this.call(fn.first, args, at)) as Value)];
+        const quick = this.quick(fn.first, args);
+        if (quick === undefined) {
+          const top = this.depth - 1;
+          this.frames[top] = undefined;
+          args = [(yield this.call(fn.first, args, at)) as Value];
+          this.frames[top] = at;
+        } else args = [quick];
         fn = fn.then;
         continue;
       }
@@ -1416,11 +1440,14 @@ export class Session {
     const source = this.io.load?.(file) ?? null;
     if (source === null) throw new UsagiError(`'${file}' 파일이 없대! ${this.io.missing ?? '실행한 파일과 같은 폴더에 두면 돼'}`, at);
     this.loading.push(name.index);
+    if (this.depth === this.frames.length) this.frames.length *= 2;
+    this.frames[this.depth++] = at;
     try {
       const nodes = parse(source, this.words, file);
       const outcome = (yield this.sequence({ nodes, i: 0 }, null, this.hoist(nodes, null, null))) as Outcome;
       const value = outcome.kind === 'return' ? outcome.value : outcome.kind === 'tail' ? ((yield this.call(outcome.fn, outcome.args, outcome.at)) as Value) : 0n;
       this.modules.set(name.index, value);
+      this.depth--;
       return value;
     } finally {
       this.loading.pop();

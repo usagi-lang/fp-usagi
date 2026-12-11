@@ -1,7 +1,7 @@
 import type { Language } from './language.ts';
 
 export type Keyword =
-  | 'print' | 'charPrint' | 'textPrint' | 'linePrint' | 'show'
+  | 'print' | 'charPrint' | 'textPrint' | 'linePrint' | 'show' | 'peek'
   | 'input' | 'readLine' | 'readLines' | 'arguments' | 'import' | 'parse'
   | 'equal' | 'less' | 'greater' | 'match' | 'wildcard' | 'guard'
   | 'isInteger' | 'isList' | 'isAtom' | 'isFunction'
@@ -31,6 +31,7 @@ const KEYWORDS: [keyof Language, Keyword][] = [
   ['TextPrint', 'textPrint'],
   ['LinePrint', 'linePrint'],
   ['Show', 'show'],
+  ['Peek', 'peek'],
   ['Input', 'input'],
   ['ReadLine', 'readLine'],
   ['ReadLines', 'readLines'],
