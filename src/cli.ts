@@ -50,7 +50,7 @@ function execute(source: string, args: string[], dir: string): void {
       process.stdout.write(reply.text);
       return;
     }
-    if (reply.kind === 'warn') {
+    if (reply.kind === 'warn' || reply.kind === 'peek') {
       console.error(reply.message);
       return;
     }
@@ -101,7 +101,7 @@ function repl(): void {
       process.stdout.write(reply.text);
       return;
     }
-    if (reply.kind === 'warn') {
+    if (reply.kind === 'warn' || reply.kind === 'peek') {
       console.error(reply.message);
       return;
     }

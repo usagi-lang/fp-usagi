@@ -6,7 +6,8 @@ import type { Example } from './examples.ts';
 import { escape, highlight, inline } from './highlight.ts';
 import type { Mark } from './highlight.ts';
 import { Runner } from './runner.ts';
-import type { Pos } from '../../src/error.ts';
+import { place, told } from '../../src/error.ts';
+import type { Pos, Step } from '../../src/error.ts';
 import { LANGUAGE } from '../../src/language.ts';
 import { Words } from '../../src/words.ts';
 import { version } from '../../package.json';
@@ -240,19 +241,53 @@ function addJump(box: HTMLSpanElement, pos: Pos): void {
   output.scrollTop = output.scrollHeight;
 }
 
+function placeLink(pos: Pos): HTMLButtonElement {
+  const link = document.createElement('button');
+  link.type = 'button';
+  link.className = 'place';
+  link.textContent = place(pos);
+  link.setAttribute('aria-label', `${place(pos).slice(1, -1)} 자리로 가기`);
+  link.addEventListener('click', () => goTo(pos));
+  return link;
+}
+
+function peek(text: string, pos: Pos): void {
+  const line = document.createElement('span');
+  line.className = 'peek';
+  line.append(placeLink(pos), ` ${text}\n`);
+  output.append(line);
+  output.scrollTop = output.scrollHeight;
+}
+
+function addTrace(box: HTMLSpanElement, trace: Step[]): void {
+  if (!trace.length) return;
+  const list = document.createElement('span');
+  list.className = 'trace';
+  for (const step of trace) {
+    const line = document.createElement('span');
+    if (step.kind === 'gap') line.textContent = told(step);
+    else line.append(placeLink(step.pos), ` ${told(step)}`);
+    list.append(line);
+  }
+  box.append(list);
+  output.scrollTop = output.scrollHeight;
+}
+
 function caution(message: string, pos: Pos): void {
   warnings++;
   addJump(append(message, 'warn'), pos);
   if (!mark) setMark({ ...pos, kind: 'warn' });
 }
 
-function fail(message: string, pos: Pos | undefined): void {
+function fail(message: string, pos: Pos | undefined, trace: Step[] = []): void {
   const box = append(message, 'error');
   if (!pos) {
+    addTrace(box, trace);
     setStatus('하아? 오류가 났습니다', 'error');
     return;
   }
   addJump(box, pos);
+  addTrace(box, trace);
   mark = { ...pos, kind: 'error' };
   const index = files.findIndex((file) => file.name === fileOf(pos));
   if (index >= 0 && index !== active) open(index);
@@ -278,14 +313,15 @@ function run(): void {
   runner.run(main.source, stdin.value, modules.map((file) => [file.name, file.source]), {
     out: (text) => append(text, 'out'),
     warn: caution,
+    peek,
     done: (ms) => {
       setRunning(false);
       if (!output.textContent) append('출력이 없습니다.', 'note');
       setStatus(`야하! ${elapsed(ms)} 끝났습니다${warnings ? `. 경고가 ${warnings}개 있습니다` : ''}`, 'ok');
     },
-    error: (message, _ms, pos) => {
+    error: (message, _ms, pos, trace) => {
       setRunning(false);
-      fail(message, pos);
+      fail(message, pos, trace);
     },
   });
 }

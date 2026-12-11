@@ -1,13 +1,14 @@
 import { run } from '../../src/interpreter.ts';
 import { UsagiError } from '../../src/error.ts';
-import type { Pos } from '../../src/error.ts';
+import type { Pos, Step } from '../../src/error.ts';
 
 export type Request = { source: string; input: string; modules: [string, string][] };
 export type Reply =
   | { kind: 'out'; text: string }
   | { kind: 'warn'; message: string; pos: Pos }
+  | { kind: 'peek'; text: string; pos: Pos }
   | { kind: 'done'; ms: number }
-  | { kind: 'error'; message: string; ms: number; pos?: Pos };
+  | { kind: 'error'; message: string; ms: number; pos?: Pos; trace: Step[] };
 
 const OUTPUT_LIMIT = 200_000;
 
@@ -27,11 +28,14 @@ addEventListener('message', (event: MessageEvent<Request>) => {
     if (pending) reply({ kind: 'out', text: pending });
     pending = '';
   };
+  const count = (text: string) => {
+    total += text.length;
+    if (total > OUTPUT_LIMIT) throw new OutputLimit();
+  };
   try {
     run(source, {
       write: (text) => {
-        total += text.length;
-        if (total > OUTPUT_LIMIT) throw new OutputLimit();
+        count(text);
         pending += text;
         if (pending.length > 2048) flush();
       },
@@ -43,6 +47,11 @@ addEventListener('message', (event: MessageEvent<Request>) => {
         flush();
         reply({ kind: 'warn', message, pos });
       },
+      peek: ({ text, pos }) => {
+        count(text);
+        flush();
+        reply({ kind: 'peek', text, pos });
+      },
     });
     flush();
     reply({ kind: 'done', ms: performance.now() - started });
@@ -53,6 +62,7 @@ addEventListener('message', (event: MessageEvent<Request>) => {
       : err instanceof OutputLimit ? `출력이 ${OUTPUT_LIMIT.toLocaleString('ko-KR')}글자를 넘어서 멈췄습니다.`
       : String(err);
     const pos = err instanceof UsagiError ? err.pos : undefined;
-    reply({ kind: 'error', message, ms: performance.now() - started, pos });
+    const trace = err instanceof UsagiError ? err.trace : [];
+    reply({ kind: 'error', message, ms: performance.now() - started, pos, trace });
   }
 });

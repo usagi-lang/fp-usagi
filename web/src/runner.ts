@@ -1,11 +1,12 @@
 import type { Reply, Request } from './worker.ts';
-import type { Pos } from '../../src/error.ts';
+import type { Pos, Step } from '../../src/error.ts';
 
 export type Handlers = {
   out(text: string): void;
   warn(message: string, pos: Pos): void;
+  peek(text: string, pos: Pos): void;
   done(ms: number): void;
-  error(message: string, ms: number, pos?: Pos): void;
+  error(message: string, ms: number, pos?: Pos, trace?: Step[]): void;
 };
 
 export const TIME_LIMIT = 5000;
@@ -30,9 +31,10 @@ export class Runner {
       const message = event.data;
       if (message.kind === 'out') return handlers.out(message.text);
       if (message.kind === 'warn') return handlers.warn(message.message, message.pos);
+      if (message.kind === 'peek') return handlers.peek(message.text, message.pos);
       this.stop();
       if (message.kind === 'done') handlers.done(message.ms);
-      else handlers.error(message.message, message.ms, message.pos);
+      else handlers.error(message.message, message.ms, message.pos, message.trace);
     });
     worker.addEventListener('error', (event) => {
       this.stop();

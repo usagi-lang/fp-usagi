@@ -613,6 +613,44 @@ input {
   border-radius: 0.2rem;
 }
 
+.output .peek {
+  display: block;
+  color: var(--ink-3);
+}
+
+.output .trace {
+  display: block;
+  margin-top: 0.4rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid color-mix(in oklch, currentColor 25%, transparent);
+}
+
+.output .trace > span {
+  display: block;
+}
+
+.output .place {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklch, currentColor 45%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.output .place:hover {
+  text-decoration-color: currentColor;
+}
+
+.output .place:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+  border-radius: 0.2rem;
+}
+
 .output .note {
   color: var(--ink-3);
   font-family: var(--font-ui);
