@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -96,5 +96,57 @@ describe('ura 명령', () => {
     const result = ura([], '미야아아 우 야하!!!\n\n미이이야하 우\n\n:exit\n');
     assert.match(result.stdout, /3\n/);
     assert.equal(result.status, 0);
+  });
+});
+
+describe('ura fmt', () => {
+  function project(name: string, list: Record<string, string>): string {
+    const dir = join(folder, name);
+    for (const [path, code] of Object.entries(list)) {
+      mkdirSync(join(dir, path, '..'), { recursive: true });
+      writeFileSync(join(dir, path), code);
+    }
+    return dir;
+  }
+
+  test('파일을 그 자리에서 정리하고 바뀐 파일을 보여 준다', () => {
+    const dir = project('fmt-file', { 'a.yaha': '미이이야하   야하!\n', 'b.yaha': '미이이야하 야하!!\n' });
+    const result = ura(['fmt', 'a.yaha', 'b.yaha'], '', dir);
+    assert.equal(result.stdout, 'a.yaha\n');
+    assert.equal(result.status, 0);
+    assert.equal(readFileSync(join(dir, 'a.yaha'), 'utf8'), '미이이야하 야하!\n');
+  });
+
+  test('폴더를 주면 안의 .yaha 파일을 모두 정리하고, 점으로 시작하는 폴더는 건너뛴다', () => {
+    const dir = project('fmt-folder', { 'main.yaha': '미이이야하  야하!\n', 'lib/우랏.yaha': '푸루야  야하!!\n', '.cache/c.yaha': '미이이야하  우\n', 'note.txt': 'a  b\n' });
+    const result = ura(['fmt', '.'], '', dir);
+    assert.equal(result.stdout, `${join('lib', '우랏.yaha')}\nmain.yaha\n`);
+    assert.equal(readFileSync(join(dir, '.cache/c.yaha'), 'utf8'), '미이이야하  우\n');
+    assert.equal(readFileSync(join(dir, 'note.txt'), 'utf8'), 'a  b\n');
+  });
+
+  test('--check는 파일을 고치지 않고, 정리할 파일이 있으면 1로 끝난다', () => {
+    const dir = project('fmt-check', { 'a.yaha': '미이이야하   야하!\n', 'b.yaha': '미이이야하 야하!!\n' });
+    const changed = ura(['fmt', '--check', '.'], '', dir);
+    assert.equal(changed.stdout, 'a.yaha\n');
+    assert.equal(changed.status, 1);
+    assert.equal(readFileSync(join(dir, 'a.yaha'), 'utf8'), '미이이야하   야하!\n');
+    const clean = ura(['fmt', '--check', 'b.yaha'], '', dir);
+    assert.equal(clean.stdout, '');
+    assert.equal(clean.status, 0);
+  });
+
+  test('파일 없이 부르면 표준 입력을 정리해서 표준 출력으로 낸다', () => {
+    const result = ura(['fmt'], '미이이야하    야하!!');
+    assert.equal(result.stdout, '미이이야하 야하!!\n');
+    assert.equal(result.status, 0);
+  });
+
+  test('문법 오류가 있는 파일은 알리고 나머지는 계속 정리한 뒤 1로 끝난다', () => {
+    const dir = project('fmt-error', { 'a.yaha': '푸루 우 하!\n', 'b.yaha': '미이이야하   야하!\n' });
+    const result = ura(['fmt', '.'], '', dir);
+    assert.equal(result.stderr, "하아? 하아? (a.yaha 1줄 6칸) '하?'(으)로 닫아야 하는데 코드가 끝나 버렸어!\n");
+    assert.equal(result.stdout, 'b.yaha\n');
+    assert.equal(result.status, 1);
   });
 });

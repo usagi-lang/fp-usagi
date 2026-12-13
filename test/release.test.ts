@@ -1,9 +1,11 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { format } from '../src/format.ts';
 import { run } from '../src/interpreter.ts';
 import { LANGUAGE } from '../src/language.ts';
 import type { Language } from '../src/language.ts';
+import { Words } from '../src/words.ts';
 import { DICTIONARY, TOUR } from '../web/src/docs.ts';
 import { notes } from '../scripts/release-notes.ts';
 import pkg from '../package.json' with { type: 'json' };
@@ -170,6 +172,24 @@ describe('예제 목록', () => {
     for (const { code, after, files } of fences(readme).filter((fence) => fence.lang === '')) {
       assert.deepEqual(warned(code, unescape(after.match(RESULT)?.[1] ?? ''), files), [], code);
       for (const [file, module] of Object.entries(files)) assert.deepEqual(warned(module, '', files), [], file);
+    }
+  });
+
+  test('예제와 문서의 코드는 이미 정리된 모양이다', () => {
+    const usagi = new Words(LANGUAGE);
+    const tidy = (code: string, label: string) => assert.equal(format(code, usagi), code, label);
+    for (const name of examples) {
+      const { source, files } = program(name);
+      tidy(source, name);
+      for (const [file, code] of Object.entries(files)) tidy(code, `${name}${file}`);
+    }
+    for (const item of TOUR) {
+      tidy(item.code, item.title);
+      for (const module of item.modules ?? []) tidy(module.code, `${item.title} ${module.name}`);
+    }
+    for (const { code, files } of fences(readme).filter((fence) => fence.lang === '')) {
+      tidy(code, code);
+      for (const [file, module] of Object.entries(files)) tidy(module, file);
     }
   });
 

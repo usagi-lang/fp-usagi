@@ -74,3 +74,15 @@ export function parse(source: string, words: Words, file?: string): Node[] {
 
   return sequence(null);
 }
+
+export function splitArms(block: Block): Node[][] | null {
+  const [first] = block.body;
+  if (!first || first.line === block.line) return null;
+  const base = first.kind === 'token' ? first.indent : first.col;
+  const arms: Node[][] = [];
+  for (const node of block.body) {
+    if (!arms.length || (node.kind === 'token' && node.col === node.indent && node.indent <= base)) arms.push([]);
+    arms[arms.length - 1].push(node);
+  }
+  return arms;
+}

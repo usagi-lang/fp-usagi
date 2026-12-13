@@ -6,7 +6,8 @@ import type { Example } from './examples.ts';
 import { escape, highlight, inline } from './highlight.ts';
 import type { Mark } from './highlight.ts';
 import { Runner } from './runner.ts';
-import { place, told } from '../../src/error.ts';
+import { UsagiError, place, told } from '../../src/error.ts';
+import { format } from '../../src/format.ts';
 import type { Pos, Step } from '../../src/error.ts';
 import { LANGUAGE } from '../../src/language.ts';
 import { Words } from '../../src/words.ts';
@@ -26,6 +27,7 @@ const fileList = byId<HTMLElement>('files');
 const addButton = byId<HTMLButtonElement>('file-add');
 const picker = byId<HTMLSelectElement>('example');
 const runButton = byId<HTMLButtonElement>('run');
+const tidyButton = byId<HTMLButtonElement>('tidy');
 const shareButton = byId<HTMLButtonElement>('share');
 const output = byId<HTMLPreElement>('output');
 const stdin = byId<HTMLTextAreaElement>('stdin');
@@ -40,7 +42,9 @@ byId<HTMLElement>('version').textContent = `우사기랭 ${version}`;
 
 const DRAFT_KEY = 'usagi-lang:draft';
 const runner = new Runner();
-const runKey = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘↵' : 'Ctrl ↵';
+const mac = /Mac|iPhone|iPad/.test(navigator.userAgent);
+const runKey = mac ? '⌘↵' : 'Ctrl ↵';
+const tidyKey = mac ? '⇧⌥F' : 'Shift+Alt+F';
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const words = new Words(LANGUAGE);
 
@@ -295,6 +299,47 @@ function fail(message: string, pos: Pos | undefined, trace: Step[] = []): void {
   setStatus(`하아? ${pos.file ? `${pos.file} ` : ''}${pos.line}줄 ${pos.col}칸에서 오류가 났습니다`, 'error');
 }
 
+function settle(before: string, caret: number, after: string): number {
+  const seen = before.slice(0, caret).replace(/\s/g, '').length;
+  const ahead = /\S/.test(before[caret] ?? '');
+  if (!ahead && seen === 0) return 0;
+  let count = 0;
+  for (let i = 0; i < after.length; i++) {
+    if (/\s/.test(after[i])) continue;
+    if (ahead && count === seen) return i;
+    if (!ahead && count === seen - 1) return i + 1;
+    count++;
+  }
+  return after.length;
+}
+
+function tidy(): void {
+  const before = source.value;
+  let after: string;
+  try {
+    after = format(before, words, active === 0 ? undefined : files[active].name);
+  } catch (err) {
+    if (!(err instanceof UsagiError)) throw err;
+    fail(err.message, err.pos);
+    return;
+  }
+  if (after === before) {
+    setStatus('이미 정리되어 있습니다', 'idle');
+    return;
+  }
+  const caret = source.selectionStart;
+  const top = source.scrollTop;
+  source.focus();
+  source.select();
+  insert(after);
+  const next = settle(before, caret, after);
+  source.setSelectionRange(next, next);
+  source.scrollTop = top;
+  syncScroll();
+  updateCursor();
+  setStatus('코드를 정리했습니다', 'ok');
+}
+
 const elapsed = (ms: number) => (ms < 1 ? '1ms 안에' : ms < 1000 ? `${Math.round(ms)}ms 만에` : `${(ms / 1000).toFixed(2)}초 만에`);
 
 function run(): void {
@@ -481,6 +526,7 @@ function setupExamples(): void {
 function start(): void {
   byId('run-key').textContent = runKey;
   byId('run-hint').textContent = runKey;
+  tidyButton.title = `코드 모양 정리 (${tidyKey})`;
   setupExamples();
   setupTabs();
   setupDictionary();
@@ -501,6 +547,10 @@ function start(): void {
       event.preventDefault();
       insert('  ');
     }
+    if (event.shiftKey && event.altKey && !event.metaKey && !event.ctrlKey && event.code === 'KeyF') {
+      event.preventDefault();
+      tidy();
+    }
   });
   document.addEventListener('keydown', (event) => {
     if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
@@ -510,6 +560,7 @@ function start(): void {
   });
   stdin.addEventListener('input', saveDraft);
   runButton.addEventListener('click', run);
+  tidyButton.addEventListener('click', tidy);
   addButton.addEventListener('click', addFile);
   shareButton.addEventListener('click', share);
   byId<HTMLButtonElement>('clear').addEventListener('click', () => {

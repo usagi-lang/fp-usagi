@@ -415,6 +415,13 @@ input {
   }
 }
 
+.bar-end {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.25rem;
+}
+
 .hint {
   padding-right: 0.5rem;
   color: var(--ink-3);
