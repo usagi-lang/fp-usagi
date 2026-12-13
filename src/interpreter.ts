@@ -1,7 +1,7 @@
 import { LANGUAGE } from './language.ts';
 import { Words } from './words.ts';
 import type { Keyword } from './words.ts';
-import { parse } from './parser.ts';
+import { parse, splitArms } from './parser.ts';
 import type { Block, Lambda, Node } from './parser.ts';
 import type { Token } from './lexer.ts';
 import { UsagiError, noted, warning } from './error.ts';
@@ -815,15 +815,8 @@ export class Session {
   }
 
   private divide(block: Block): Branches | null {
-    const [first] = block.body;
-    if (!first || first.line === block.line) return null;
-    const base = first.kind === 'token' ? first.indent : first.col;
-    const arms: Node[][] = [];
-    for (const node of block.body) {
-      if (!arms.length || (node.kind === 'token' && node.col === node.indent && node.indent <= base)) arms.push([]);
-      arms[arms.length - 1].push(node);
-    }
-    return { arms, quick: arms.every((nodes) => this.plainArm(nodes)) };
+    const arms = splitArms(block);
+    return arms && { arms, quick: arms.every((nodes) => this.plainArm(nodes)) };
   }
 
   private plainArm(nodes: Node[]): boolean {
