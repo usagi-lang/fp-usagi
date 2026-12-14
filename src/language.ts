@@ -19,11 +19,13 @@ export type Language = {
   Match: string;
   Wildcard: string;
   Guard: string;
+  Or: string;
   AtomSuffix: string;
   IsInteger: string;
   IsList: string;
   IsAtom: string;
   IsFunction: string;
+  IsDict: string;
   Add: string;
   Subtract: string;
   Multiply: string;
@@ -54,6 +56,12 @@ export type Language = {
   Zip: string;
   Split: string;
   Join: string;
+  Dict: string;
+  Put: string;
+  Get: string;
+  Remove: string;
+  Entries: string;
+  FromEntries: string;
   Map: string;
   Filter: string;
   Fold: string;
@@ -90,11 +98,13 @@ export const LANGUAGE: Language = {
   Match: '푸루루루루',
   Wildcard: '야',
   Guard: '야?',
+  Or: '야야',
   AtomSuffix: '랏',
   IsInteger: '야하?',
   IsList: '우이?',
   IsAtom: '우랏?',
   IsFunction: '후응?',
+  IsDict: '피야?',
   Add: '푸릿',
   Subtract: '푸리릿',
   Multiply: '푸리리릿',
@@ -125,6 +135,12 @@ export const LANGUAGE: Language = {
   Zip: '유후후후후후후후후후후',
   Split: '유후후후후후후후후후후후',
   Join: '유후후후후후후후후후후후후',
+  Dict: '피야',
+  Put: '피야야',
+  Get: '피야야야',
+  Remove: '피야야야야',
+  Entries: '피야야야야야',
+  FromEntries: '피야야야야야야',
   Map: '야앗',
   Filter: '야아앗',
   Fold: '야아아앗',

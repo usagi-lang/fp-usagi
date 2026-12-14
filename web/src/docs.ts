@@ -1,3 +1,5 @@
+import { STANDARD } from '../../src/std.ts';
+
 export type TourItem = { title: string; text: string; code: string; result: string; input?: string; modules?: { name: string; code: string }[] };
 export type Entry = { word: string; meaning: string; snippet: string };
 
@@ -169,6 +171,48 @@ export const TOUR: TourItem[] = [
     code: lines('미야아아 유후 우 유후 우라 우이 야푸푸푸푸푸 우라랏', '미이이야하 우- 야하!!!!', '미이이야하 우라- 야하!!!!', '미이이야하 야앗 우 유후후후후 야하! 야하!!!'),
     result: '16, 5, [1, 4, 9]',
   },
+  {
+    title: '딕셔너리',
+    text: '`피야`는 빈 딕셔너리이고, `피야야 키 값 딕셔너리`는 키에 값을 넣은 새 딕셔너리를 반환합니다. `피야야야 키 딕셔너리`는 값을 `[값]`으로, 키가 없으면 `우이`로 반환합니다. 키로는 정수, 아톰, 문자열 같은 리스트를 쓸 수 있고, 키 순서로 정렬해서 보여 줍니다. `피야야야야야`는 `[키, 값]` 쌍의 리스트를 반환합니다.',
+    code: lines('미야아아 우 피야야 우라랏 야하!! 피야야 우랏 야하! 피야', '미이이야하 우', '미이이야하 피야야야 우랏 우', '미이이야하 피야야야 우라라랏 우', '미이이야하 피야야야야야 피야야야야 우랏 우'),
+    result: '{우랏: 1, 우라랏: 2}, [1], [], [[우라랏, 2]]',
+  },
+  {
+    title: '패턴 더 쓰기',
+    text: '패턴 앞에 `미야아아 변수`를 쓰면 패턴에 맞춰 보면서 값 전체도 그 변수에 바인딩합니다. `야야 패턴 패턴`은 두 패턴 중 하나에 맞으면 그 분기를 고릅니다. `야야`로 묶은 두 패턴은 같은 변수를 바인딩해야 합니다.',
+    code: lines(
+      '우라-야하! 하아! 우',
+      '푸루야 푸루루루루 우 하!',
+      '  유후 우라 미야아아 우라라 유후 우라라라 야 야? 푸루 우라 우라라라 하아- 우라라',
+      '  유후 우라 우라라 유후 우라 하아- 우라라',
+      '  야 우',
+      '하?',
+      '하아?',
+      '',
+      '우라-야하! 하아아! 우',
+      '푸루야 푸루루루루 우 하!',
+      '  야야 우랏 우라랏 야하!',
+      '  야 야하',
+      '하?',
+      '하아아?',
+      '',
+      '미이이야하 하아- 유후 야하! 유후 야하! 유후 야하!! 유후 야하!! 유후 야하!! 유후 야하!!! 우이',
+      '미이이야하 야앗 하아아 유후 우랏 유후 우라라랏 유후 우라랏 우이',
+    ),
+    result: '[1, 2, 3], [1, 0, 1]',
+  },
+  {
+    title: '표준 모듈',
+    text: '`야푸푸푸푸푸`에 아톰 대신 정수를 넘기면 우사기랭에 들어 있는 표준 모듈을 불러옵니다. 1번은 수, 2번은 리스트, 3번은 문자열, 4번은 딕셔너리 모듈입니다. 모듈은 함수 리스트를 반환하므로 앞에서부터 구조 분해로 꺼내고, 뒤쪽은 `야`로 버립니다. 중간의 함수 하나만 필요하면 `유후후`와 `유후후후후후후후후후`로 골라도 됩니다. 함수 목록은 사전 탭에 있습니다.',
+    code: lines(
+      '미야아아 유후 우 유후 우라 야 야푸푸푸푸푸 야하!',
+      '미이이야하 우- 유후후후후 야하! 야하!!!!!!!!!!',
+      '미이이야하 우라- 유후후후후 야하! 야하!!!!!',
+      '미야아아 우라라 유후후 유후후후후후후후후후 야하!!!!!! 야푸푸푸푸푸 야하!!!!',
+      '미이이야하 우라라- 유후 야하!!! 유후 야하! 유후 야하!!! 우이',
+    ),
+    result: '55, 120, {1: 1, 3: 2}',
+  },
 ];
 
 export const DICTIONARY: Entry[] = [
@@ -187,7 +231,7 @@ export const DICTIONARY: Entry[] = [
   { word: '야푸푸', meaning: '한 줄 읽기 ([줄], 입력이 끝나면 우이)', snippet: '야푸푸' },
   { word: '야푸푸푸', meaning: '남은 줄 전체 읽기 (줄 리스트)', snippet: '야푸푸푸' },
   { word: '야푸푸푸푸', meaning: '명령줄 인자 (문자열 리스트)', snippet: '야푸푸푸푸' },
-  { word: '야푸푸푸푸푸', meaning: '모듈 불러오기 (아톰 이름의 .yaha 파일이 반환한 값)', snippet: '야푸푸푸푸푸 ' },
+  { word: '야푸푸푸푸푸', meaning: '모듈 불러오기 (아톰이면 그 이름의 .yaha 파일, 정수면 표준 모듈)', snippet: '야푸푸푸푸푸 ' },
   { word: '야푸야하', meaning: '문자열을 정수로 ([정수], 아니면 우이)', snippet: '야푸야하 ' },
   { word: '푸릿', meaning: '더하기', snippet: '푸릿 ' },
   { word: '푸리릿', meaning: '빼기', snippet: '푸리릿 ' },
@@ -201,12 +245,15 @@ export const DICTIONARY: Entry[] = [
   { word: '푸루루루루 하! 하?', meaning: '패턴 매칭 (match), 분기는 한 줄에 하나씩', snippet: '푸루루루루 우 하!\n  야 우\n하?' },
   { word: '야', meaning: '와일드카드 패턴', snippet: '야' },
   { word: '야?', meaning: 'match 가드 (패턴 다음에 조건)', snippet: '야? ' },
+  { word: '야야', meaning: '두 패턴 중 하나에 맞으면 (or 패턴)', snippet: '야야 ' },
+  { word: '미야아아 우 유후 우라 야', meaning: '패턴에 맞춰 보면서 값 전체도 바인딩 (as 패턴)', snippet: '미야아아 우 ' },
   { word: '우랏', meaning: '아톰 (우랏, 우라랏, … 글자 수로 구분)', snippet: '우랏' },
   { word: '우랏-', meaning: '아톰 생성자 ([우랏, 값] 만들기, 패턴에도 씀)', snippet: '우랏- ' },
   { word: '야하?', meaning: '정수인지 판별', snippet: '야하? ' },
   { word: '우이?', meaning: '리스트인지 판별', snippet: '우이? ' },
   { word: '우랏?', meaning: '아톰인지 판별', snippet: '우랏? ' },
   { word: '후응?', meaning: '함수인지 판별', snippet: '후응? ' },
+  { word: '피야?', meaning: '딕셔너리인지 판별', snippet: '피야? ' },
   { word: '하! 하?', meaning: '블록', snippet: '하!\n  \n하?' },
   { word: '우라-야하! 하아! 하아?', meaning: '함수 선언', snippet: '우라-야하! 하아! 우\n푸루야 우\n하아?\n' },
   { word: '하아-', meaning: '함수 호출', snippet: '하아- ' },
@@ -229,6 +276,12 @@ export const DICTIONARY: Entry[] = [
   { word: '유후후후후후후후후후후', meaning: '같은 위치의 원소끼리 쌍 만들기 (zip)', snippet: '유후후후후후후후후후후 ' },
   { word: '유후후후후후후후후후후후', meaning: '구분값으로 나누기 (split)', snippet: '유후후후후후후후후후후후 ' },
   { word: '유후후후후후후후후후후후후', meaning: '구분을 넣어 잇기 (join)', snippet: '유후후후후후후후후후후후후 ' },
+  { word: '피야', meaning: '빈 딕셔너리', snippet: '피야' },
+  { word: '피야야', meaning: '키에 값 넣기 (키 값 딕셔너리)', snippet: '피야야 ' },
+  { word: '피야야야', meaning: '키로 찾기 ([값], 없으면 우이)', snippet: '피야야야 ' },
+  { word: '피야야야야', meaning: '키 빼기', snippet: '피야야야야 ' },
+  { word: '피야야야야야', meaning: '[키, 값] 쌍의 리스트로 (키 순서)', snippet: '피야야야야야 ' },
+  { word: '피야야야야야야', meaning: '[키, 값] 쌍의 리스트로 딕셔너리 만들기', snippet: '피야야야야야야 ' },
   { word: '야앗', meaning: '모든 원소에 함수 적용 (map)', snippet: '야앗 ' },
   { word: '야아앗', meaning: '술어가 참인 원소만 남기기 (filter)', snippet: '야아앗 ' },
   { word: '야아아앗', meaning: '왼쪽부터 접기 (fold)', snippet: '야아아앗 ' },
@@ -243,4 +296,9 @@ export const DICTIONARY: Entry[] = [
   { word: '후으으으응', meaning: '첫째와 둘째 인자 순서 바꾸기 (flip)', snippet: '후으으으응 ' },
   { word: '이 푸릿', meaning: '키워드를 함수 값으로 (띄어 씀)', snippet: '이 ' },
   { word: '#', meaning: '주석', snippet: '# ' },
+  ...STANDARD.map((module, k) => {
+    const word = `야푸푸푸푸푸 야하${'!'.repeat(k + 1)}`;
+    const names = module.functions.map((fn) => fn.split(' `')[0]).join(', ');
+    return { word, meaning: `표준 모듈 ${k + 1}번 ${module.name}: ${names}`, snippet: word };
+  }),
 ];

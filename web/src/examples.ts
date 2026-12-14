@@ -18,6 +18,7 @@ const LIST: Pick<Example, 'id' | 'title' | 'input'>[] = [
   { id: 'fizzbuzz', title: '피즈버즈', input: '' },
   { id: 'groups', title: '빈 줄로 나뉜 묶음 합 (입출력)', input: '3\n4\n\n10\n\n1\n2\n5\n' },
   { id: 'stats', title: '통계 모듈 (모듈)', input: '' },
+  { id: 'tally', title: '단어 세기 (딕셔너리 · 표준 모듈)', input: '야하 우라 야하\n푸루루 야하 우라\n' },
   { id: 'reverse', title: '거꾸로 (입력 사용)', input: '우사기랭!\n' },
   { id: 'echo', title: '메아리 (입력 사용)', input: '야하! 우라~\n' },
 ];

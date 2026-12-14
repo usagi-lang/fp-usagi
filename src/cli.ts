@@ -3,6 +3,8 @@ import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { Worker } from 'node:worker_threads';
+import { check } from './check.ts';
+import type { Problem } from './check.ts';
 import { encodeNumber, encodeText } from './encode.ts';
 import { UsagiError } from './error.ts';
 import { format } from './format.ts';
@@ -23,6 +25,8 @@ const USAGE = `우사기랭 ${pkg.version} — 우라-야하!
   ura fmt <파일·폴더…>     코드 모양을 정리해서 그 자리에 씀 (바뀐 파일을 보여줌)
   ura fmt --check <…>      정리할 파일만 보여주고, 있으면 1로 끝남
   ura fmt                  표준 입력을 정리해서 표준 출력으로 내보냄
+  ura check <파일·폴더…>   실행하지 않고 오류와 경고를 찾음 (오류가 있으면 1로 끝남)
+  ura check                표준 입력의 코드를 검사함
   ura --version            버전 보기`;
 
 function report(err: unknown): void {
@@ -83,6 +87,45 @@ function tidy(args: string[]): number {
     }
   }
   return failed || (check && changed) ? 1 : 0;
+}
+
+function inspect(paths: string[]): number {
+  const words = new Words(LANGUAGE);
+  const found = new Map<string, Problem>();
+  let failed = false;
+  if (!paths.length) {
+    for (const problem of check(readFileSync(0, 'utf8'), words, { load: (file) => read(file) })) found.set(problem.message, problem);
+  }
+  for (const path of paths) {
+    let files: string[];
+    try {
+      files = sources(path);
+    } catch (err) {
+      report(err);
+      failed = true;
+      continue;
+    }
+    for (const file of files) {
+      try {
+        const dir = dirname(file);
+        const options = { file, load: (name: string) => read(join(dir, name)), locate: (name: string) => join(dir, name) };
+        for (const problem of check(readFileSync(file, 'utf8'), words, options)) found.set(problem.message, problem);
+      } catch (err) {
+        report(err);
+        failed = true;
+      }
+    }
+  }
+  for (const problem of found.values()) console.log(problem.message);
+  return failed || [...found.values()].some((problem) => problem.kind === 'error') ? 1 : 0;
+}
+
+function read(path: string): string | null {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return null;
+  }
 }
 
 function thread(interactive: boolean): Worker {
@@ -195,6 +238,7 @@ function main(args: string[]): number | undefined {
       return 0;
     }
     if (command === 'fmt') return tidy(more);
+    if (command === 'check') return inspect(more);
     if (command === 'encode') {
       process.stdout.write(encodeText(more.length ? more.join(' ') : readFileSync(0, 'utf8')));
       return 0;

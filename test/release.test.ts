@@ -1,12 +1,15 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { check } from '../src/check.ts';
 import { format } from '../src/format.ts';
 import { run } from '../src/interpreter.ts';
 import { LANGUAGE } from '../src/language.ts';
 import type { Language } from '../src/language.ts';
 import { Words } from '../src/words.ts';
+import { STANDARD } from '../src/std.ts';
 import { DICTIONARY, TOUR } from '../web/src/docs.ts';
+import { meaning } from '../web/src/meaning.ts';
 import { notes } from '../scripts/release-notes.ts';
 import pkg from '../package.json' with { type: 'json' };
 
@@ -92,6 +95,18 @@ describe('문서', () => {
   test('모든 키워드가 플레이그라운드 사전에 있다', () => {
     const dictionary = new Set(DICTIONARY.flatMap((entry) => [...words(entry.word)]));
     for (const keyword of KEYWORDS) assert.ok(dictionary.has(keyword), keyword);
+  });
+
+  test('플레이그라운드가 모든 키워드의 뜻을 풀어 준다', () => {
+    for (const keyword of KEYWORDS) {
+      const text = meaning(keyword);
+      assert.ok(text && !text.includes('하지 않는 말'), keyword);
+    }
+  });
+
+  test('표준 모듈의 코드는 이미 정리된 모양이다', () => {
+    const usagi = new Words(LANGUAGE);
+    for (const module of STANDARD) assert.equal(format(module.source, usagi), module.source, module.name);
   });
 
   test('모든 키워드가 README 사전에 있다', () => {
@@ -191,6 +206,18 @@ describe('예제 목록', () => {
       tidy(code, code);
       for (const [file, module] of Object.entries(files)) tidy(module, file);
     }
+  });
+
+  test('예제와 문서와 표준 모듈의 코드는 검사에서 문제가 없다', () => {
+    const usagi = new Words(LANGUAGE);
+    const clean = (code: string, files: Files, label: string) => assert.deepEqual(check(code, usagi, { load: (file) => files[file] ?? null }), [], label);
+    for (const name of examples) {
+      const { source, files } = program(name);
+      clean(source, files, name);
+    }
+    for (const item of TOUR) clean(item.code, modules(item.modules), item.title);
+    for (const { code, files } of fences(readme).filter((fence) => fence.lang === '')) clean(code, files, code);
+    for (const module of STANDARD) clean(module.source, {}, module.name);
   });
 
   test('모든 예제가 플레이그라운드 목록에 있다', () => {

@@ -3,12 +3,13 @@ import type { Language } from './language.ts';
 export type Keyword =
   | 'print' | 'charPrint' | 'textPrint' | 'linePrint' | 'show' | 'peek'
   | 'input' | 'readLine' | 'readLines' | 'arguments' | 'import' | 'parse'
-  | 'equal' | 'less' | 'greater' | 'match' | 'wildcard' | 'guard'
-  | 'isInteger' | 'isList' | 'isAtom' | 'isFunction'
+  | 'equal' | 'less' | 'greater' | 'match' | 'wildcard' | 'guard' | 'or'
+  | 'isInteger' | 'isList' | 'isAtom' | 'isFunction' | 'isDict'
   | 'add' | 'subtract' | 'multiply' | 'divide' | 'remainder'
   | 'return' | 'crash' | 'check' | 'blockStart' | 'blockEnd' | 'functionStart' | 'assignment'
   | 'empty' | 'cons' | 'head' | 'tail' | 'range'
   | 'length' | 'reverse' | 'append' | 'take' | 'drop' | 'zip' | 'split' | 'join'
+  | 'dict' | 'put' | 'get' | 'remove' | 'entries' | 'fromEntries'
   | 'map' | 'filter' | 'fold' | 'flatMap' | 'any' | 'all' | 'find' | 'sort'
   | 'partial' | 'compose' | 'pipe' | 'flip' | 'reference';
 
@@ -44,10 +45,12 @@ const KEYWORDS: [keyof Language, Keyword][] = [
   ['Match', 'match'],
   ['Wildcard', 'wildcard'],
   ['Guard', 'guard'],
+  ['Or', 'or'],
   ['IsInteger', 'isInteger'],
   ['IsList', 'isList'],
   ['IsAtom', 'isAtom'],
   ['IsFunction', 'isFunction'],
+  ['IsDict', 'isDict'],
   ['Add', 'add'],
   ['Subtract', 'subtract'],
   ['Multiply', 'multiply'],
@@ -73,6 +76,12 @@ const KEYWORDS: [keyof Language, Keyword][] = [
   ['Zip', 'zip'],
   ['Split', 'split'],
   ['Join', 'join'],
+  ['Dict', 'dict'],
+  ['Put', 'put'],
+  ['Get', 'get'],
+  ['Remove', 'remove'],
+  ['Entries', 'entries'],
+  ['FromEntries', 'fromEntries'],
   ['Map', 'map'],
   ['Filter', 'filter'],
   ['Fold', 'fold'],
