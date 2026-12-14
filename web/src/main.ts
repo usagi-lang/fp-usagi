@@ -5,6 +5,9 @@ import { EXAMPLES } from './examples.ts';
 import type { Example } from './examples.ts';
 import { escape, highlight, inline } from './highlight.ts';
 import type { Mark } from './highlight.ts';
+import { meaning } from './meaning.ts';
+import { check } from '../../src/check.ts';
+import type { Problem } from '../../src/check.ts';
 import { Runner } from './runner.ts';
 import { UsagiError, place, told } from '../../src/error.ts';
 import { format } from '../../src/format.ts';
@@ -37,6 +40,8 @@ const numberInput = byId<HTMLInputElement>('num-input');
 const numberOutput = byId<HTMLElement>('num-output');
 const numberInsert = byId<HTMLButtonElement>('num-insert');
 const textInput = byId<HTMLTextAreaElement>('text-input');
+const wordHelp = byId<HTMLElement>('word-help');
+const problemButton = byId<HTMLButtonElement>('problems');
 
 byId<HTMLElement>('version').textContent = `우사기랭 ${version}`;
 
@@ -52,18 +57,97 @@ let files: File[] = [{ name: 'main.yaha', source: '' }];
 let active = 0;
 let mark: Mark | null = null;
 let warnings = 0;
+let problems: Problem[] = [];
+let checkTimer = 0;
 
 const fileOf = (pos: Pos) => pos.file ?? files[0].name;
+const known = (pos: Pos) => files.some((file) => file.name === fileOf(pos));
 const moduleName = (index: number) => `${words.atomName(index)}.yaha`;
 const isPairs = (value: unknown): value is [string, string][] =>
   Array.isArray(value) && value.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every((part) => typeof part === 'string'));
 
 function render(): void {
   const shown = mark && fileOf(mark) === files[active].name ? mark : null;
-  painted.innerHTML = highlight(source.value, shown);
+  const found: Mark[] = problems.map((problem) => ({ ...problem.pos, kind: problem.kind === 'error' ? 'check-error' : 'check-warn' }));
+  painted.innerHTML = highlight(source.value, shown ? [...found, shown] : found);
+  const lines = new Map<number, string>();
+  for (const item of found) if (lines.get(item.line) !== 'check-error') lines.set(item.line, item.kind);
+  if (shown) lines.set(shown.line, shown.kind);
   const count = source.value.split('\n').length;
-  gutter.innerHTML = Array.from({ length: count }, (_, i) => (i + 1 === shown?.line ? `<span class="mark ${shown.kind}">${i + 1}</span>` : String(i + 1))).join('\n');
+  gutter.innerHTML = Array.from({ length: count }, (_, i) => {
+    const kind = lines.get(i + 1);
+    return kind ? `<span class="mark ${kind}">${i + 1}</span>` : String(i + 1);
+  }).join('\n');
   syncScroll();
+}
+
+function inspect(): void {
+  window.clearTimeout(checkTimer);
+  const file = files[active];
+  const found = check(file.source, words, {
+    file: active === 0 ? undefined : file.name,
+    load: (name) => files.find((other) => other.name === name)?.source ?? null,
+    missing: "편집기 위의 '+'로 파일을 더하면 돼",
+  });
+  problems = found.filter((problem) => fileOf(problem.pos) === file.name);
+  const errors = problems.filter((problem) => problem.kind === 'error').length;
+  const cautions = problems.length - errors;
+  problemButton.hidden = problems.length === 0;
+  problemButton.dataset.kind = errors ? 'error' : 'warn';
+  problemButton.textContent = [errors ? `오류 ${errors}` : '', cautions ? `경고 ${cautions}` : ''].filter(Boolean).join(' · ');
+  problemButton.setAttribute('aria-label', `${[errors ? `오류 ${errors}개` : '', cautions ? `경고 ${cautions}개` : ''].filter(Boolean).join(', ')}. 다음 문제로 가기`);
+  render();
+  explain();
+}
+
+function schedule(): void {
+  window.clearTimeout(checkTimer);
+  if (problems.length) {
+    problems = [];
+    problemButton.hidden = true;
+  }
+  checkTimer = window.setTimeout(inspect, 350);
+}
+
+function tokenAt(): { text: string; line: number; col: number } | null {
+  const caret = source.selectionStart;
+  const start = source.value.lastIndexOf('\n', caret - 1) + 1;
+  const end = source.value.indexOf('\n', caret);
+  const row = source.value.slice(start, end < 0 ? undefined : end);
+  const code = row.split('#')[0];
+  const at = caret - start;
+  for (const m of code.matchAll(/\S+/g)) {
+    if (m.index! <= at && at <= m.index! + m[0].length) return { text: m[0], line: source.value.slice(0, start).split('\n').length, col: m.index! + 1 };
+  }
+  return null;
+}
+
+const short = (message: string) => message.replace(/^(하아\?(?: 하아\?)?) \([^)]*\) /, '$1 ');
+
+function explain(): void {
+  const token = tokenAt();
+  const problem = token && problems.find((item) => item.pos.line === token.line && item.pos.col === token.col);
+  if (problem) {
+    wordHelp.dataset.kind = problem.kind;
+    wordHelp.textContent = short(problem.message);
+    return;
+  }
+  delete wordHelp.dataset.kind;
+  if (!token) {
+    wordHelp.textContent = '';
+    return;
+  }
+  const text = meaning(token.text);
+  wordHelp.innerHTML = `<code>${escape(token.text)}</code> ${inline(text)}`;
+}
+
+function nextProblem(): void {
+  if (!problems.length) return;
+  const before = source.value.slice(0, source.selectionStart);
+  const line = before.split('\n').length;
+  const col = before.length - before.lastIndexOf('\n');
+  const next = problems.find((item) => item.pos.line > line || (item.pos.line === line && item.pos.col > col)) ?? problems[0];
+  goTo(next.pos);
 }
 
 function renderFiles(): void {
@@ -102,8 +186,9 @@ function open(index: number): void {
   source.scrollTop = 0;
   source.scrollLeft = 0;
   source.setSelectionRange(0, 0);
+  problems = [];
   renderFiles();
-  render();
+  inspect();
   updateCursor();
 }
 
@@ -140,7 +225,8 @@ function setMark(next: Mark | null): void {
 
 function goTo(pos: Pos): void {
   const index = files.findIndex((file) => file.name === fileOf(pos));
-  if (index >= 0 && index !== active) open(index);
+  if (index < 0) return;
+  if (index !== active) open(index);
   const lines = source.value.split('\n');
   const line = Math.min(pos.line, lines.length);
   const text = lines[line - 1];
@@ -167,6 +253,7 @@ function updateCursor(): void {
   const line = before.split('\n').length;
   const column = [...before.slice(before.lastIndexOf('\n') + 1)].length + 1;
   cursor.textContent = `${line}줄 ${column}칸`;
+  explain();
 }
 
 function saveDraft(): void {
@@ -270,6 +357,7 @@ function addTrace(box: HTMLSpanElement, trace: Step[]): void {
   for (const step of trace) {
     const line = document.createElement('span');
     if (step.kind === 'gap') line.textContent = told(step);
+    else if (!known(step.pos)) line.textContent = `${place(step.pos)} ${told(step)}`;
     else line.append(placeLink(step.pos), ` ${told(step)}`);
     list.append(line);
   }
@@ -285,18 +373,20 @@ function caution(message: string, pos: Pos): void {
 
 function fail(message: string, pos: Pos | undefined, trace: Step[] = []): void {
   const box = append(message, 'error');
-  if (!pos) {
+  const steps = trace.flatMap((step) => (step.kind === 'gap' ? [] : [step.pos]));
+  const anchor = pos && known(pos) ? pos : steps.find(known);
+  if (!anchor) {
     addTrace(box, trace);
     setStatus('하아? 오류가 났습니다', 'error');
     return;
   }
-  addJump(box, pos);
+  addJump(box, anchor);
   addTrace(box, trace);
-  mark = { ...pos, kind: 'error' };
-  const index = files.findIndex((file) => file.name === fileOf(pos));
+  mark = { ...anchor, kind: 'error' };
+  const index = files.findIndex((file) => file.name === fileOf(anchor));
   if (index >= 0 && index !== active) open(index);
   else render();
-  setStatus(`하아? ${pos.file ? `${pos.file} ` : ''}${pos.line}줄 ${pos.col}칸에서 오류가 났습니다`, 'error');
+  setStatus(`하아? ${anchor.file ? `${anchor.file} ` : ''}${anchor.line}줄 ${anchor.col}칸에서 오류가 났습니다`, 'error');
 }
 
 function settle(before: string, caret: number, after: string): number {
@@ -536,6 +626,7 @@ function start(): void {
   source.addEventListener('input', () => {
     files[active].source = source.value;
     mark = null;
+    schedule();
     render();
     updateCursor();
     saveDraft();
@@ -561,6 +652,7 @@ function start(): void {
   stdin.addEventListener('input', saveDraft);
   runButton.addEventListener('click', run);
   tidyButton.addEventListener('click', tidy);
+  problemButton.addEventListener('click', nextProblem);
   addButton.addEventListener('click', addFile);
   shareButton.addEventListener('click', share);
   byId<HTMLButtonElement>('clear').addEventListener('click', () => {

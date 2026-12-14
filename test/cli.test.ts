@@ -150,3 +150,47 @@ describe('ura fmt', () => {
     assert.equal(result.status, 1);
   });
 });
+
+describe('ura check', () => {
+  function project(name: string, list: Record<string, string>): string {
+    const dir = join(folder, name);
+    for (const [path, code] of Object.entries(list)) {
+      mkdirSync(join(dir, path, '..'), { recursive: true });
+      writeFileSync(join(dir, path), code);
+    }
+    return dir;
+  }
+
+  test('문제가 없으면 아무것도 보여 주지 않고 0으로 끝난다', () => {
+    const result = ura(['check', fileURLToPath(new URL('../examples', import.meta.url))]);
+    assert.equal(result.stdout, '');
+    assert.equal(result.status, 0);
+  });
+
+  test('오류가 있으면 보여 주고 1로 끝나며, 경고만 있으면 0으로 끝난다', () => {
+    const dir = project('check-files', { 'a.yaha': '미이이야하 하아- 야하!\n', 'b.yaha': '푸릿 야하! 야하!\n' });
+    const failed = ura(['check', 'a.yaha'], '', dir);
+    assert.equal(failed.stdout, "하아? 하아? (a.yaha 1줄 7칸) '하아-'... 그런 함수는 없대!\n");
+    assert.equal(failed.status, 1);
+    const warned = ura(['check', 'b.yaha'], '', dir);
+    assert.match(warned.stdout, /^하아\? \(b\.yaha 1줄 1칸\) 결과를 아무도 안 쓰는 것 같아/);
+    assert.equal(warned.status, 0);
+  });
+
+  test('불러오는 모듈도 따라가서 검사하고, 폴더에서는 같은 문제를 한 번만 보여 준다', () => {
+    const dir = project('check-project', { 'main.yaha': '미야아아 유후 우 우이 야푸푸푸푸푸 우랏\n미이이야하 우-\n', '우랏.yaha': '우라-야하! 하아! 우\n푸루야 우라\n하아?\n푸루야 유후 하아 우이\n' });
+    const result = ura(['check', '.'], '', dir);
+    assert.equal(result.stdout, [
+      "하아? 하아? (main.yaha 2줄 7칸) '우-'에 넘길 인자가 모자라! 매개변수는 1개인데 인자는 0개야. 마저 넘겨 보자",
+      "하아? 하아? (우랏.yaha 2줄 5칸) '우라'... 처음 보는 변수래! 글자 수가 2인 변수는 정의되지 않았어",
+      '',
+    ].join('\n'));
+    assert.equal(result.status, 1);
+  });
+
+  test('파일 없이 부르면 표준 입력을 검사한다', () => {
+    const result = ura(['check'], '미이이야하 유후후 우이\n');
+    assert.equal(result.stdout, "하아? 하아? (1줄 7칸) '유후후'... 빈 리스트에는 첫 원소가 없어!\n");
+    assert.equal(result.status, 1);
+  });
+});
