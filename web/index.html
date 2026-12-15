@@ -60,11 +60,13 @@
             </div>
             <div class="bar-end">
               <span class="hint">Tab 들여쓰기 · <span id="run-hint">⌘↵</span> 실행</span>
+              <button id="step" class="ghost small" type="button" aria-keyshortcuts="Shift+Meta+Enter">단계 실행</button>
               <button id="tidy" class="ghost small" type="button" aria-keyshortcuts="Shift+Alt+F">정리</button>
             </div>
           </div>
           <div class="editor">
-            <pre id="gutter" class="gutter" aria-hidden="true">1</pre>
+            <div id="band" class="band" hidden></div>
+            <pre id="gutter" class="gutter" aria-hidden="true" title="줄 번호를 누르면 중단점을 놓거나 뺍니다 (F9)">1</pre>
             <div class="code">
               <pre class="highlight" aria-hidden="true"><code id="highlight"></code></pre>
               <textarea
@@ -82,6 +84,18 @@
             <p id="word-help" class="word-help"></p>
             <button id="problems" class="problems" type="button" hidden></button>
           </div>
+          <div id="stepbar" class="stepbar" role="toolbar" aria-label="단계 실행" hidden>
+            <input id="step-range" class="step-range" type="range" min="0" max="0" value="0" aria-label="단계" />
+            <div class="step-row">
+              <button id="step-back" class="step-button" type="button" title="뒤로 (←)" aria-keyshortcuts="ArrowLeft"><span aria-hidden="true">◀</span><span class="label">뒤로</span></button>
+              <button id="step-next" class="step-button" type="button" title="앞으로 (→)" aria-keyshortcuts="ArrowRight"><span aria-hidden="true">▶</span><span class="label">앞으로</span></button>
+              <button id="step-over" class="step-button" type="button" title="건너뛰기 (⇧→, 뒤로는 ⇧←)" aria-keyshortcuts="Shift+ArrowRight"><span aria-hidden="true">↷</span><span class="label">건너뛰기</span></button>
+              <button id="step-out" class="step-button" type="button" title="나가기 (↑)" aria-keyshortcuts="ArrowUp"><span aria-hidden="true">↑</span><span class="label">나가기</span></button>
+              <button id="step-break" class="step-button" type="button" title="다음 중단점까지"><span aria-hidden="true">⏭</span><span class="label">중단점까지</span></button>
+              <span id="step-count" class="step-count">1 / 1</span>
+              <button id="step-exit" class="ghost small" type="button" aria-keyshortcuts="Escape">끝내기</button>
+            </div>
+          </div>
         </section>
 
         <section class="side">
@@ -98,6 +112,7 @@
               <button id="tab-input" role="tab" aria-selected="true" aria-controls="panel-input" type="button">입력</button>
               <button id="tab-dict" role="tab" aria-selected="false" aria-controls="panel-dict" tabindex="-1" type="button">사전</button>
               <button id="tab-tools" role="tab" aria-selected="false" aria-controls="panel-tools" tabindex="-1" type="button">도구</button>
+              <button id="tab-step" role="tab" aria-selected="false" aria-controls="panel-step" tabindex="-1" type="button" hidden>단계</button>
             </div>
 
             <div id="panel-input" class="tab-panel" role="tabpanel" aria-labelledby="tab-input">
@@ -124,6 +139,14 @@
                 <textarea id="text-input" rows="2" spellcheck="false" placeholder="야하! 우라~"></textarea>
                 <button id="text-make" class="ghost small" type="button">프로그램 만들기</button>
               </div>
+            </div>
+
+            <div id="panel-step" class="tab-panel step-panel" role="tabpanel" aria-labelledby="tab-step" hidden>
+              <div id="step-what" class="step-what" aria-live="polite"></div>
+              <h3 class="step-head">변수</h3>
+              <ul id="step-vars" class="step-vars"></ul>
+              <h3 class="step-head">호출 스택</h3>
+              <ol id="step-calls" class="step-calls"></ol>
             </div>
           </div>
         </section>
