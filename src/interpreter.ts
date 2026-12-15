@@ -11,6 +11,22 @@ import { count, get, keyable, pairs, put, remove } from './dict.ts';
 import type { Dict, Tree } from './dict.ts';
 import { STANDARD } from './std.ts';
 
+export type Note =
+  | { kind: 'print'; keyword: Keyword; value: Value }
+  | { kind: 'bind'; before: Env; after: Env }
+  | { kind: 'test'; holds: boolean }
+  | { kind: 'check' };
+
+export type Tracer = {
+  statement(at: Token, env: Env): void;
+  arm(at: Node, env: Env, outer: Env, index: number): void;
+  effect(at: Token, note: Note): void;
+  enter(fn: Func | string, args: Value[] | null, at: Token | undefined): void;
+  tail(fn: Func, args: Value[]): void;
+  leave(value: Value): void;
+  finish(env: Env): void;
+};
+
 export type IO = {
   write(text: string): void;
   read(): number;
@@ -21,7 +37,7 @@ export type IO = {
   peek?(peek: Peek): void;
 };
 
-type Env = { slot: number; value: Value; next: Env } | null;
+export type Env = { slot: number; value: Value; next: Env } | null;
 type Scope = { table: Map<number, Closure>; parent: Scope | null };
 export type Closure = { kind: 'closure'; name: string; params: number[]; body: Node[]; env: Env; scope: Scope };
 export type Composed = { kind: 'composed'; name: string; first: Func; then: Func };
@@ -136,9 +152,11 @@ export class Session {
   private depth = 0;
   private frames = new Array<Token | undefined>(64).fill(undefined);
   private branches = new WeakMap<Block, Branches | null>();
+  private tracer: Tracer | undefined;
 
-  constructor(io: IO) {
+  constructor(io: IO, tracer?: Tracer) {
     this.io = io;
+    this.tracer = tracer;
   }
 
   run(source: string): void {
@@ -150,6 +168,7 @@ export class Session {
       const outcome = this.drive(this.sequence({ nodes, i: 0 }, this.env, scope));
       if (outcome.kind === 'done') this.env = outcome.env;
       if (outcome.kind === 'tail') this.drive(this.call(outcome.fn, outcome.args, outcome.at));
+      if (this.tracer) this.tracer.finish(this.env);
     } catch (err) {
       if (overflowed(err)) throw new UsagiError('너무 깊이 들어갔어~ 값이나 식이 너무 깊이 겹쳐 있대!');
       if (err instanceof UsagiError) this.trace(err);
@@ -233,6 +252,7 @@ export class Session {
         continue;
       }
       if (node.kind === 'lambda') throw new UsagiError('익명 함수만 덩그러니 있네... 변수에 바인딩하거나 인자로 넘기면 돼', node);
+      if (this.tracer) this.tracer.statement(node, env);
       const word = node.word;
       if (word.kind === 'funcCall' || word.kind === 'varCall' || word.kind === 'tag') {
         this.unused(node);
@@ -278,22 +298,27 @@ export class Session {
       const keyword = node.word.keyword;
       const start = cur.i++;
       if (keyword === 'return') {
+        if (this.tracer) this.tracer.statement(node, env);
         if (!this.returns(node, cur)) return { kind: 'return', value: 0n };
         return this.quickTail(cur, env, scope);
       }
       if (PRINTS.has(keyword) && this.plain(cur.nodes, cur.i) >= 0) {
+        if (this.tracer) this.tracer.statement(node, env);
         this.print(keyword, this.value(cur, env, scope, true)!, node);
         continue;
       }
       if (keyword === 'assignment') {
         const shape = pattern(cur, node, [], this.words.lang, '코드가');
         if (this.plain(cur.nodes, cur.i) >= 0) {
+          if (this.tracer) this.tracer.statement(node, env);
           env = this.destructure(node, shape, this.value(cur, env, scope, true)!, env);
           continue;
         }
       }
       if (COMPARISONS.has(keyword) && this.operands(cur.nodes, this.chain(cur.nodes, cur.i), 2) >= 0) {
+        if (this.tracer) this.tracer.statement(node, env);
         const holds = this.decide(node, cur, env, scope, true);
+        if (this.tracer) this.tracer.effect(node, { kind: 'test', holds });
         const next = cur.nodes[cur.i];
         if (!next) throw new UsagiError('조건문 다음에 할 일이 없네! 실행할 문이나 블록을 써 보자', node);
         if (next.kind !== 'block') {
@@ -320,10 +345,12 @@ export class Session {
     else if (keyword === 'charPrint') this.io.write(this.char(value, at));
     else if (keyword === 'textPrint') this.io.write(this.text(value, at));
     else this.io.write(this.text(value, at) + '\n');
+    if (this.tracer) this.tracer.effect(at, { kind: 'print', keyword, value });
   }
 
   private *condition(first: Token, cur: Cursor, env: Env, scope: Scope): Task<Outcome | null> {
     const holds = this.quickTest(first, cur, env, scope, true) ?? ((yield this.test(first, cur, env, scope)) as boolean);
+    if (this.tracer) this.tracer.effect(first, { kind: 'test', holds });
     const next = cur.nodes[cur.i];
     if (!next) throw new UsagiError('조건문 다음에 할 일이 없네! 실행할 문이나 블록을 써 보자', first);
     if (next.kind === 'block') {
@@ -869,7 +896,7 @@ export class Session {
         if (this.operands(cur.nodes, this.chain(cur.nodes, cur.i), 2) < 0) return k;
         if (!this.decide(first, cur, bound, scope, true)) continue;
       }
-      return this.chosen(cur, bound);
+      return this.chosen(cur, bound, env, k);
     }
     throw this.unmatched(value, at);
   }
@@ -881,13 +908,14 @@ export class Session {
       if (bound === undefined) continue;
       const first = this.guarded(cur);
       if (first && !(this.quickTest(first, cur, bound, scope, true) ?? ((yield this.test(first, cur, bound, scope)) as boolean))) continue;
-      return this.chosen(cur, bound);
+      return this.chosen(cur, bound, env, k);
     }
     throw this.unmatched(value, at);
   }
 
-  private chosen(cur: Cursor, env: Env): Arm {
+  private chosen(cur: Cursor, env: Env, outer: Env, index: number): Arm {
     if (cur.i >= cur.nodes.length) throw new UsagiError('분기에 결과가 없네! 패턴 다음에 값을 써 보자', cur.nodes[0]);
+    if (this.tracer) this.tracer.arm(cur.nodes[0], env, outer, index);
     return { cur, env };
   }
 
@@ -923,12 +951,18 @@ export class Session {
 
   private destructure(at: Token, shape: Shape, value: Value, env: Env): Env {
     const bound = this.fits(shape, value, env);
-    if (bound !== undefined) return bound;
+    if (bound !== undefined) {
+      if (this.tracer) this.tracer.effect(at, { kind: 'bind', before: env, after: bound });
+      return bound;
+    }
     throw new UsagiError(`패턴에 안 맞는 값이네... ${this.show(value)} 말이야! 어떤 값이 올지 모르면 '${this.words.lang.Match}'로 나눠 보자`, at);
   }
 
   private check(at: Token, actual: Value, expected: Value): void {
-    if (this.same(actual, expected)) return;
+    if (this.same(actual, expected)) {
+      if (this.tracer) this.tracer.effect(at, { kind: 'check' });
+      return;
+    }
     throw new UsagiError(`확인해 보니 달라! 나와야 하는 값은 ${this.show(expected)}, 나온 값은 ${this.show(actual)} 말이야!`, at);
   }
 
@@ -1297,6 +1331,7 @@ export class Session {
     if (this.depth >= DEPTH) throw new UsagiError(this.tooDeep(), at);
     if (this.depth === this.frames.length) this.frames.length *= 2;
     this.frames[this.depth++] = at;
+    if (this.tracer) this.tracer.enter(fn, args, at);
     let result: Value | undefined;
     for (;;) {
       if (fn.kind === 'closure') {
@@ -1312,6 +1347,7 @@ export class Session {
         if (outcome.kind === 'tail') {
           fn = outcome.fn;
           args = outcome.args;
+          if (this.tracer) this.tracer.tail(fn, args);
           continue;
         }
         result = outcome.kind === 'return' ? outcome.value : 0n;
@@ -1326,16 +1362,19 @@ export class Session {
           this.frames[top] = at;
         } else args = [quick];
         fn = fn.then;
+        if (this.tracer) this.tracer.tail(fn, args);
         continue;
       }
       if (fn.kind === 'flipped') {
         args = this.swap(fn, args);
         fn = fn.fn;
+        if (this.tracer) this.tracer.tail(fn, args);
         continue;
       }
       result = this.quick(fn, args) ?? ((yield this.invoke(fn.ops[0], [...fn.bound, ...args], fn.at)) as Value);
       break;
     }
+    if (this.tracer) this.tracer.leave(result);
     this.depth--;
     return result;
   }
@@ -1504,10 +1543,12 @@ export class Session {
     this.loading.push(key);
     if (this.depth === this.frames.length) this.frames.length *= 2;
     this.frames[this.depth++] = at;
+    if (this.tracer) this.tracer.enter(file, null, at);
     try {
       const nodes = parse(source, this.words, file);
       const outcome = (yield this.sequence({ nodes, i: 0 }, null, this.hoist(nodes, null, null))) as Outcome;
       const value = outcome.kind === 'return' ? outcome.value : outcome.kind === 'tail' ? ((yield this.call(outcome.fn, outcome.args, outcome.at)) as Value) : 0n;
+      if (this.tracer) this.tracer.leave(value);
       this.modules.set(key, value);
       this.depth--;
       return value;

@@ -106,20 +106,31 @@ export const inline = (text: string) =>
     .replace(/`([^`]+)`/g, (_, code: string) => `<code>${code}</code>`)
     .replace(/\*\*([^*]+)\*\*/g, (_, bold: string) => `<strong>${bold}</strong>`);
 
-export type Mark = Pos & { kind: 'error' | 'warn' | 'check-error' | 'check-warn' };
+export type Mark = Pos & { kind: 'error' | 'warn' | 'check-error' | 'check-warn' | 'step' };
+
+export function paintLine(line: string, marks: Mark[] = []): string {
+  const hash = line.indexOf('#');
+  const code = hash < 0 ? line : line.slice(0, hash);
+  const comment = hash < 0 ? '' : `<span class="t-comment">${escape(line.slice(hash))}</span>`;
+  return (
+    code.replace(/\S+/g, (token, at: number) => {
+      let extra = '';
+      for (const mark of marks) if (mark.col - 1 === at && !extra.includes(` t-${mark.kind}`)) extra += ` t-${mark.kind}`;
+      return `<span class="t-${tokenClass(token)}${extra}">${escape(token)}</span>`;
+    }) + comment
+  );
+}
+
+export function paintLines(source: string, marks: Mark[] = []): string[] {
+  const byLine = new Map<number, Mark[]>();
+  for (const mark of marks) {
+    const list = byLine.get(mark.line);
+    if (list) list.push(mark);
+    else byLine.set(mark.line, [mark]);
+  }
+  return source.split('\n').map((line, index) => paintLine(line, byLine.get(index + 1)));
+}
 
 export function highlight(source: string, marks: Mark[] = []): string {
-  const byLine = new Map<number, Mark[]>();
-  for (const mark of marks) byLine.set(mark.line, [...(byLine.get(mark.line) ?? []), mark]);
-  const lines = source.split('\n').map((line, index) => {
-    const hash = line.indexOf('#');
-    const code = hash < 0 ? line : line.slice(0, hash);
-    const comment = hash < 0 ? '' : `<span class="t-comment">${escape(line.slice(hash))}</span>`;
-    const here = byLine.get(index + 1) ?? [];
-    return code.replace(/\S+/g, (token, at: number) => {
-      const extra = [...new Set(here.filter((mark) => mark.col - 1 === at).map((mark) => ` t-${mark.kind}`))].join('');
-      return `<span class="t-${tokenClass(token)}${extra}">${escape(token)}</span>`;
-    }) + comment;
-  });
-  return lines.join('\n') + '\n';
+  return paintLines(source, marks).join('\n') + '\n';
 }

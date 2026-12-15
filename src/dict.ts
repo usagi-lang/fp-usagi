@@ -107,10 +107,10 @@ function removeFirst(tree: NonNullable<Tree>): Tree {
   return tree.left ? balance(tree.key, tree.value, removeFirst(tree.left), tree.right) : tree.right;
 }
 
-export function pairs(tree: Tree): [Value, Value][] {
+export function pairs(tree: Tree, limit = Infinity): [Value, Value][] {
   const found: [Value, Value][] = [];
   const stack: NonNullable<Tree>[] = [];
-  for (let at = tree; at || stack.length; ) {
+  for (let at = tree; (at || stack.length) && found.length < limit; ) {
     while (at) {
       stack.push(at);
       at = at.left;
