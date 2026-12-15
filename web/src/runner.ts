@@ -34,7 +34,7 @@ export class Runner {
     return this.stepper !== null && !this.busy;
   }
 
-  run(source: string, input: string, modules: [string, string][], handlers: Handlers): void {
+  run(program: Program, handlers: Handlers): void {
     const worker = this.start(handlers.error);
     worker.addEventListener('message', (event: MessageEvent<Reply>) => {
       const message = event.data;
@@ -45,7 +45,7 @@ export class Runner {
       if (message.kind === 'done') handlers.done(message.ms);
       else if (message.kind === 'error') handlers.error(message.message, message.ms, message.pos, message.trace);
     });
-    worker.postMessage({ kind: 'run', source, input, modules } satisfies Request);
+    worker.postMessage({ kind: 'run', ...program } satisfies Request);
   }
 
   record(program: Program, stepper: Stepper): void {

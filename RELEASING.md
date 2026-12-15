@@ -12,18 +12,19 @@
 | 동작 | [src/interpreter.ts](src/interpreter.ts) | |
 | 문법 색 | [web/src/highlight.ts](web/src/highlight.ts) | `pnpm typecheck`가 빠진 키워드를 잡습니다 |
 | 사전 | [web/src/docs.ts](web/src/docs.ts)의 `DICTIONARY`, [README.md](README.md)의 사전 표 | 모든 키워드가 두 곳에 있는지 봅니다 |
-| 둘러보기 | `docs.ts`의 `TOUR`, README의 둘러보기 | 적힌 결과와 실제 출력이 같은지 봅니다 |
+| 튜토리얼 | [web/src/lessons.ts](web/src/lessons.ts) | 정답은 통과하고 시작 코드는 통과하지 않는지, 정답에 오류나 경고가 없는지 봅니다 |
+| 둘러보기 | README의 둘러보기 | 적힌 결과와 실제 출력이 같은지 봅니다 |
 | 명세 | README의 문장 · 식 · 평가 규칙 표 | |
 | 예제 | [examples/](examples), [web/src/examples.ts](web/src/examples.ts), README의 예제 표 | 모든 예제가 오류 없이 돌고, 세 곳에 다 있는지 봅니다. 여러 파일로 된 예제는 `main.yaha`가 있는 폴더 하나로 둡니다 |
 | 검사 | [src/check.ts](src/check.ts)의 `NEEDS` 표와 키워드 처리 | 예제 · 문서 · 표준 모듈의 코드에서 문제를 찾지 않는지 봅니다 |
 | 표준 모듈 | [src/std.ts](src/std.ts)의 코드와 함수 설명 | 정리된 모양인지, 검사에서 문제가 없는지 봅니다 |
 | 단계 실행 | [src/trace.ts](src/trace.ts), `interpreter.ts`의 `tracer` 호출. 새 문이나 분기를 만들면 그 자리에서도 단계를 남깁니다 | 모든 예제를 기록해도 출력이 같고 끝까지 가는지 봅니다 |
-| 테스트 | [test/usagi.test.ts](test/usagi.test.ts), 검사는 [test/check.test.ts](test/check.test.ts), 단계 실행은 [test/trace.test.ts](test/trace.test.ts) | |
+| 테스트 | [test/usagi.test.ts](test/usagi.test.ts), 검사는 [test/check.test.ts](test/check.test.ts), 단계 실행은 [test/trace.test.ts](test/trace.test.ts), 튜토리얼은 [test/tutorial.test.ts](test/tutorial.test.ts) | |
 | 바뀐 점 | [CHANGELOG.md](CHANGELOG.md)의 `## 다음 버전` | |
 
-입력이 있어야 도는 코드는 README에서 결과 줄을 ``입력 `3 4\n` → `7` ``처럼 쓰고, 둘러보기에서는 `input`에 입력을 적습니다. 테스트가 그 입력을 넣고 결과를 확인합니다.
+입력이 있어야 도는 코드는 README에서 결과 줄을 ``입력 `3 4\n` → `7` ``처럼 쓰고, 레슨에서는 `input`에 입력을 적습니다. 테스트가 그 입력을 넣고 결과를 확인합니다.
 
-모듈을 불러오는 코드는 README에서 모듈 파일을 ```` ```우라랏.yaha ````처럼 파일 이름을 붙인 코드 블록으로 바로 앞에 두고, 둘러보기에서는 `modules`에 파일 이름과 코드를 적습니다. 테스트가 그 파일들을 모듈로 읽어 결과를 확인합니다.
+모듈을 불러오는 코드는 README에서 모듈 파일을 ```` ```우라랏.yaha ````처럼 파일 이름을 붙인 코드 블록으로 바로 앞에 두고, 레슨에서는 `modules`에 파일 이름과 시작 코드, 정답을 적습니다. 테스트가 그 파일들을 모듈로 읽어 결과를 확인합니다.
 
 전에 돌던 코드가 다르게 돌게 되면 CHANGELOG의 **변경** 항목에 적고, 어떻게 고치면 되는지도 씁니다.
 
@@ -38,7 +39,7 @@ pnpm bench
 [유의적 버전](https://semver.org/lang/ko/)을 따릅니다. 1.0 전에는 이렇게 올립니다.
 
 - 문법이 늘거나 바뀜: 가운데 자리 (`0.2.0` → `0.3.0`)
-- 버그 수정, 문서, 플레이그라운드만 바뀜: 끝자리 (`0.2.0` → `0.2.1`)
+- 버그 수정, 문서, 플레이그라운드나 튜토리얼만 바뀜: 끝자리 (`0.2.0` → `0.2.1`)
 
 ## 3. 버전 올리기
 
@@ -85,5 +86,5 @@ SNS는 카드 그림을 한동안 저장해 두므로, 바꾼 그림이 바로 �
 ## 5. 내보낸 뒤
 
 - [플레이그라운드](https://usagi-lang.github.io/fp-usagi/) 아래쪽 버전이 바뀌었는지 봅니다.
-- 새 문법을 쓴 예제를 플레이그라운드에서 한 번 돌려 봅니다.
+- 새 문법을 쓴 예제를 플레이그라운드에서 한 번 돌려 보고, 튜토리얼의 첫 레슨이 통과되는지 봅니다.
 - 전에 만든 공유 링크가 그대로 열리는지 하나쯤 확인합니다.

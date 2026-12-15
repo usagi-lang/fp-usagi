@@ -106,6 +106,18 @@ export const inline = (text: string) =>
     .replace(/`([^`]+)`/g, (_, code: string) => `<code>${code}</code>`)
     .replace(/\*\*([^*]+)\*\*/g, (_, bold: string) => `<strong>${bold}</strong>`);
 
+const paintWords = (text: string) =>
+  text.replace(/\S+/g, (word) => {
+    const kind = tokenClass(word);
+    return kind === 'bad' ? escape(word) : `<span class="t-${kind}">${escape(word)}</span>`;
+  });
+
+export const prose = (text: string) =>
+  text
+    .split(/`([^`]+)`/)
+    .map((part, i) => (i % 2 ? `<code>${paintWords(part)}</code>` : inline(part)))
+    .join('');
+
 export type Mark = Pos & { kind: 'error' | 'warn' | 'check-error' | 'check-warn' | 'step' };
 
 export function paintLine(line: string, marks: Mark[] = []): string {

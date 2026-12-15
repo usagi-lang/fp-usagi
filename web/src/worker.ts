@@ -5,7 +5,7 @@ import type { Pos, Step } from '../../src/error.ts';
 import { record } from '../../src/trace.ts';
 import type { Recording, Timeline, View } from '../../src/trace.ts';
 
-export type Program = { source: string; input: string; modules: [string, string][] };
+export type Program = { source: string; input: string; modules: [string, string][]; missing: string };
 export type Request = ({ kind: 'run' } & Program) | ({ kind: 'record' } & Program) | { kind: 'view'; step: number };
 export type Reply =
   | { kind: 'out'; text: string }
@@ -28,7 +28,7 @@ const reply = (message: Reply, transfer: Transferable[] = []) => postMessage(mes
 
 let recording: Recording | null = null;
 
-function prepare({ input, modules }: Program): { io: IO; count(text: string): void } {
+function prepare({ input, modules, missing }: Program): { io: IO; count(text: string): void } {
   const files = new Map(modules);
   const chars = [...input].map((c) => c.codePointAt(0)!);
   let next = 0;
@@ -44,7 +44,7 @@ function prepare({ input, modules }: Program): { io: IO; count(text: string): vo
       read: () => (next < chars.length ? chars[next++] : -1),
       args: [],
       load: (file) => files.get(file) ?? null,
-      missing: "편집기 위의 '+'로 파일을 더하면 돼",
+      missing,
       peek: ({ text }) => count(text),
     },
   };
