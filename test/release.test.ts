@@ -8,7 +8,8 @@ import { LANGUAGE } from '../src/language.ts';
 import type { Language } from '../src/language.ts';
 import { Words } from '../src/words.ts';
 import { STANDARD } from '../src/std.ts';
-import { DICTIONARY, TOUR } from '../web/src/docs.ts';
+import { DICTIONARY } from '../web/src/docs.ts';
+import { LESSONS } from '../web/src/lessons.ts';
 import { meaning } from '../web/src/meaning.ts';
 import { notes } from '../scripts/release-notes.ts';
 import pkg from '../package.json' with { type: 'json' };
@@ -44,7 +45,6 @@ function output(source: string, input = '', files: Files = {}): string {
 }
 
 const shown = (source: string, input = '', files: Files = {}) => output(source, input, files).trimEnd().split('\n').join(', ');
-const modules = (list: { name: string; code: string }[] = []): Files => Object.fromEntries(list.map((module) => [module.name, module.code]));
 const RESULT = /^(?:입력 `([^`]*)` )?→ (.+)$/;
 const unescape = (text: string) => text.replace(/\\n/g, '\n');
 const words = (text: string) => new Set(text.split(/\s+/).filter(Boolean));
@@ -115,10 +115,6 @@ describe('문서', () => {
     for (const keyword of KEYWORDS) assert.ok(spans.has(keyword), keyword);
   });
 
-  test('둘러보기에 적힌 결과가 실제 출력과 같다', () => {
-    for (const item of TOUR) assert.equal(shown(item.code, item.input, modules(item.modules)), item.result, item.title);
-  });
-
   test('README 코드에 적힌 결과가 실제 출력과 같다', () => {
     const samples = fences(readme).filter((fence) => fence.lang === '' && RESULT.test(fence.after));
     assert.ok(samples.length > 0);
@@ -135,21 +131,34 @@ describe('문서', () => {
   });
 });
 
-describe('플레이그라운드 페이지', () => {
-  const page = read('web/index.html');
-  const meta = (property: string) => page.match(new RegExp(`<meta (?:property|name)="${property}" content="([^"]+)"`))?.[1];
+describe('웹 페이지', () => {
+  for (const path of ['', 'tutorial/']) {
+    const page = read(`web/${path}index.html`);
+    const meta = (property: string) => page.match(new RegExp(`<meta (?:property|name)="${property}" content="([^"]+)"`))?.[1];
 
-  test('링크 미리보기 카드 정보가 있다', () => {
-    for (const property of ['og:title', 'og:description', 'og:url', 'og:image', 'twitter:card']) assert.ok(meta(property), property);
-  });
+    test(`${path || '첫 화면'}: 링크 미리보기 카드 정보가 있다`, () => {
+      for (const property of ['description', 'og:title', 'og:description', 'og:image', 'twitter:card']) assert.ok(meta(property), property);
+      assert.equal(meta('og:url'), `${pkg.homepage}${path}`);
+      assert.equal(page.match(/<link rel="canonical" href="([^"]+)"/)?.[1], meta('og:url'));
+    });
 
-  test('미리보기 그림 파일이 배포 폴더에 있다', () => {
-    const image = new URL(meta('og:image')!);
-    const base = new URL(meta('og:url')!);
-    assert.ok(image.href.startsWith(base.href), image.href);
-    const file = image.href.slice(base.href.length);
-    assert.ok(readdirSync(new URL('../web/public/', import.meta.url)).includes(file), file);
-    assert.equal(pkg.homepage, base.href);
+    test(`${path || '첫 화면'}: 미리보기 그림 파일이 배포 폴더에 있다`, () => {
+      const image = meta('og:image')!;
+      assert.ok(image.startsWith(pkg.homepage), image);
+      assert.ok(readdirSync(new URL('../web/public/', import.meta.url)).includes(image.slice(pkg.homepage.length)), image);
+    });
+
+    test(`${path || '첫 화면'}: 가져다 쓰는 조각 파일이 모두 있다`, () => {
+      const names = [...page.matchAll(/<partial name="(\w+)"><\/partial>/g)].map((m) => m[1]);
+      assert.ok(names.length > 0);
+      for (const name of names) assert.ok(existsSync(new URL(`../web/partials/${name}.html`, import.meta.url)), name);
+    });
+  }
+
+  test('레슨 개수가 튜토리얼 소개와 README에 맞게 적혀 있다', () => {
+    const count = `레슨 ${LESSONS.length}개`;
+    assert.ok(read('web/tutorial/index.html').includes(count), `튜토리얼 소개에 "${count}"가 필요합니다`);
+    assert.ok(readme.includes(count), `README에 "${count}"가 필요합니다`);
   });
 });
 
@@ -180,10 +189,6 @@ describe('예제 목록', () => {
       assert.deepEqual(warned(source, '', files), [], name);
       for (const [file, code] of Object.entries(files)) assert.deepEqual(warned(code, '', files), [], `${name}${file}`);
     }
-    for (const item of TOUR) {
-      assert.deepEqual(warned(item.code, item.input, modules(item.modules)), [], item.title);
-      for (const module of item.modules ?? []) assert.deepEqual(warned(module.code), [], `${item.title} ${module.name}`);
-    }
     for (const { code, after, files } of fences(readme).filter((fence) => fence.lang === '')) {
       assert.deepEqual(warned(code, unescape(after.match(RESULT)?.[1] ?? ''), files), [], code);
       for (const [file, module] of Object.entries(files)) assert.deepEqual(warned(module, '', files), [], file);
@@ -198,10 +203,6 @@ describe('예제 목록', () => {
       tidy(source, name);
       for (const [file, code] of Object.entries(files)) tidy(code, `${name}${file}`);
     }
-    for (const item of TOUR) {
-      tidy(item.code, item.title);
-      for (const module of item.modules ?? []) tidy(module.code, `${item.title} ${module.name}`);
-    }
     for (const { code, files } of fences(readme).filter((fence) => fence.lang === '')) {
       tidy(code, code);
       for (const [file, module] of Object.entries(files)) tidy(module, file);
@@ -215,7 +216,6 @@ describe('예제 목록', () => {
       const { source, files } = program(name);
       clean(source, files, name);
     }
-    for (const item of TOUR) clean(item.code, modules(item.modules), item.title);
     for (const { code, files } of fences(readme).filter((fence) => fence.lang === '')) clean(code, files, code);
     for (const module of STANDARD) clean(module.source, {}, module.name);
   });

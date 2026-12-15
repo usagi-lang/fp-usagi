@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>우사기랭 튜토리얼</title>
+    <meta name="description" content="짧은 레슨 30개를 브라우저에서 하나씩 고쳐 보면서 우사기 말로 쓰는 함수형 언어, 우사기랭을 배워 보세요." />
+    <link rel="canonical" href="https://usagi-lang.github.io/fp-usagi/tutorial/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="우사기랭" />
+    <meta property="og:locale" content="ko_KR" />
+    <meta property="og:url" content="https://usagi-lang.github.io/fp-usagi/tutorial/" />
+    <meta property="og:title" content="우사기랭 튜토리얼" />
+    <meta property="og:description" content="짧은 레슨 30개를 브라우저에서 하나씩 고쳐 보면서 우사기 말로 쓰는 함수형 언어, 우사기랭을 배워 보세요." />
+    <meta property="og:image" content="https://usagi-lang.github.io/fp-usagi/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="우사기랭, 우사기 말로 쓰는 함수형 프로그래밍 언어. 리스트에 map을 적용하는 코드와 그 결과." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <partial name="head"></partial>
+  </head>
+  <body>
+    <div class="app">
+      <partial name="credit"></partial>
+      <header class="topbar">
+        <a class="brand" href="../" aria-label="우사기랭 플레이그라운드로">
+          <span class="wordmark">우사기랭</span>
+          <span class="bubble" aria-hidden="true">우라-야하!</span>
+        </a>
+        <nav class="lesson-nav" aria-label="레슨">
+          <a id="previous" class="ghost arrow" aria-label="이전 레슨">←</a>
+          <div class="menu">
+            <button id="contents" class="ghost crumb" type="button" aria-expanded="false" aria-controls="contents-panel">
+              <span id="crumb-chapter" class="crumb-chapter"></span>
+              <span id="crumb-title" class="crumb-title"></span>
+              <span class="caret" aria-hidden="true"></span>
+            </button>
+            <div id="contents-panel" class="menu-panel contents" hidden></div>
+          </div>
+          <a id="next" class="ghost arrow" aria-label="다음 레슨">→</a>
+        </nav>
+        <div class="toolbar">
+          <span id="progress" class="progress"></span>
+          <a class="ghost" href="../">플레이그라운드</a>
+        </div>
+      </header>
+
+      <main class="workbench lesson-bench">
+        <article id="lesson" class="lesson"></article>
+
+        <section class="pane editor-pane" aria-label="코드 편집기">
+          <div class="pane-bar">
+            <div class="files">
+              <div id="files" class="file-list" role="group" aria-label="파일"></div>
+            </div>
+            <div class="bar-end">
+              <button id="step" class="ghost small" type="button" aria-keyshortcuts="Shift+Meta+Enter">단계 실행</button>
+              <button id="reset" class="ghost small" type="button">처음으로</button>
+              <button id="solve" class="ghost small" type="button">정답 보기</button>
+              <button id="run" class="primary small" type="button" data-running="false">
+                <span class="label">실행</span>
+                <kbd id="run-key">⌘↵</kbd>
+              </button>
+            </div>
+          </div>
+          <partial name="editor"></partial>
+        </section>
+
+        <section class="pane result-pane" aria-label="결과">
+          <div id="panel-input" class="lesson-input" hidden>
+            <label class="field-label" for="stdin">입력</label>
+            <textarea id="stdin" class="stdin" rows="3" spellcheck="false"></textarea>
+          </div>
+          <div class="pane-bar"><span>출력</span></div>
+          <pre id="output" class="output" aria-live="polite" tabindex="0"></pre>
+          <div id="verdict" class="verdict" aria-live="polite"></div>
+          <div id="panel-step" class="step-panel" hidden>
+            <partial name="step"></partial>
+          </div>
+        </section>
+      </main>
+
+      <partial name="status"></partial>
+    </div>
+
+    <script type="module" src="../src/tutorial.ts"></script>
+  </body>
+</html>

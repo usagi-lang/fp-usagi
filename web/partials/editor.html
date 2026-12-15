@@ -1,0 +1,32 @@
+<div class="editor">
+  <div id="band" class="band" hidden></div>
+  <pre id="gutter" class="gutter" aria-hidden="true">1</pre>
+  <div class="code">
+    <pre class="highlight" aria-hidden="true"><code id="highlight"></code></pre>
+    <textarea
+      id="source"
+      spellcheck="false"
+      autocapitalize="off"
+      autocomplete="off"
+      autocorrect="off"
+      wrap="off"
+      aria-label="우사기랭 코드"
+    ></textarea>
+  </div>
+</div>
+<div class="assist">
+  <p id="word-help" class="word-help"></p>
+  <button id="problems" class="problems" type="button" hidden></button>
+</div>
+<div id="stepbar" class="stepbar" role="toolbar" aria-label="단계 실행" hidden>
+  <input id="step-range" class="step-range" type="range" min="0" max="0" value="0" aria-label="단계" />
+  <div class="step-row">
+    <button id="step-back" class="step-button" type="button" title="뒤로 (←)" aria-keyshortcuts="ArrowLeft"><span aria-hidden="true">◀</span><span class="label">뒤로</span></button>
+    <button id="step-next" class="step-button" type="button" title="앞으로 (→)" aria-keyshortcuts="ArrowRight"><span aria-hidden="true">▶</span><span class="label">앞으로</span></button>
+    <button id="step-over" class="step-button" type="button" title="건너뛰기 (⇧→, 뒤로는 ⇧←)" aria-keyshortcuts="Shift+ArrowRight"><span aria-hidden="true">↷</span><span class="label">건너뛰기</span></button>
+    <button id="step-out" class="step-button" type="button" title="나가기 (↑)" aria-keyshortcuts="ArrowUp"><span aria-hidden="true">↑</span><span class="label">나가기</span></button>
+    <button id="step-break" class="step-button" type="button" title="다음 중단점까지"><span aria-hidden="true">⏭</span><span class="label">중단점까지</span></button>
+    <span id="step-count" class="step-count">1 / 1</span>
+    <button id="step-exit" class="ghost small" type="button" aria-keyshortcuts="Escape">끝내기</button>
+  </div>
+</div>

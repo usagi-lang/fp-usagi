@@ -17,18 +17,11 @@
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="우사기랭, 우사기 말로 쓰는 함수형 프로그래밍 언어. 리스트에 map을 적용하는 코드와 그 결과." />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23f6d75c'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' font-family='sans-serif' font-weight='700' fill='%23473a1c'%3E%EC%9A%B0%3C/text%3E%3C/svg%3E" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gasoek+One&family=IBM+Plex+Sans+KR:wght@400;500;600&family=Nanum+Gothic+Coding:wght@400;700&display=swap" />
+    <partial name="head"></partial>
   </head>
   <body>
     <div class="app">
-      <p class="credit">
-        치지직 스트리머
-        <a href="https://chzzk.naver.com/39beba96a36c6a595cedb1bf2b769c7e" target="_blank" rel="noopener">투명고양이</a>님에게서
-        아이디어를 얻어 함께 만든 공동 개발 프로젝트입니다.
-      </p>
+      <partial name="credit"></partial>
       <header class="topbar">
         <a class="brand" href="./" aria-label="우사기랭 처음으로">
           <span class="wordmark">우사기랭</span>
@@ -42,7 +35,7 @@
               <option value="" selected>예제 열기…</option>
             </select>
           </label>
-          <a class="ghost" href="#docs">둘러보기</a>
+          <a class="ghost" href="tutorial/">튜토리얼</a>
           <button id="share" class="ghost" type="button">공유</button>
           <button id="run" class="primary" type="button" data-running="false">
             <span class="label">실행</span>
@@ -50,6 +43,12 @@
           </button>
         </div>
       </header>
+
+      <div id="welcome" class="welcome" hidden>
+        <p>처음이신가요? 짧은 레슨을 하나씩 고쳐 보면서 우사기랭을 배울 수 있습니다.</p>
+        <a class="primary small" href="tutorial/">튜토리얼로 시작하기</a>
+        <button id="welcome-close" class="ghost small" type="button">닫기</button>
+      </div>
 
       <main class="workbench">
         <section class="pane editor-pane" aria-label="코드 편집기">
@@ -59,43 +58,29 @@
               <button id="file-add" type="button" class="file-add" title="모듈 파일 더하기" aria-label="모듈 파일 더하기">+</button>
             </div>
             <div class="bar-end">
-              <span class="hint">Tab 들여쓰기 · <span id="run-hint">⌘↵</span> 실행</span>
               <button id="step" class="ghost small" type="button" aria-keyshortcuts="Shift+Meta+Enter">단계 실행</button>
-              <button id="tidy" class="ghost small" type="button" aria-keyshortcuts="Shift+Alt+F">정리</button>
+              <div class="menu">
+                <button id="more" class="ghost small" type="button" aria-expanded="false" aria-controls="more-panel">더보기</button>
+                <div id="more-panel" class="menu-panel tools" hidden>
+                  <button id="tidy" class="menu-item" type="button" aria-keyshortcuts="Shift+Alt+F"><span>코드 정리</span><kbd></kbd></button>
+                  <div class="tool">
+                    <label class="field-label" for="num-input">숫자를 우사기랭 표현식으로</label>
+                    <div class="tool-row">
+                      <input id="num-input" inputmode="numeric" autocomplete="off" maxlength="18" placeholder="72" />
+                      <button id="num-insert" class="ghost small" type="button" disabled>편집기에 넣기</button>
+                    </div>
+                    <code id="num-output" class="tool-output" data-empty="true"></code>
+                  </div>
+                  <div class="tool">
+                    <label class="field-label" for="text-input">문자열을 출력하는 프로그램</label>
+                    <textarea id="text-input" rows="2" spellcheck="false" placeholder="야하! 우라~"></textarea>
+                    <button id="text-make" class="ghost small" type="button">프로그램 만들기</button>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
-          <div class="editor">
-            <div id="band" class="band" hidden></div>
-            <pre id="gutter" class="gutter" aria-hidden="true" title="줄 번호를 누르면 중단점을 놓거나 뺍니다 (F9)">1</pre>
-            <div class="code">
-              <pre class="highlight" aria-hidden="true"><code id="highlight"></code></pre>
-              <textarea
-                id="source"
-                spellcheck="false"
-                autocapitalize="off"
-                autocomplete="off"
-                autocorrect="off"
-                wrap="off"
-                aria-label="우사기랭 코드"
-              ></textarea>
-            </div>
-          </div>
-          <div class="assist">
-            <p id="word-help" class="word-help"></p>
-            <button id="problems" class="problems" type="button" hidden></button>
-          </div>
-          <div id="stepbar" class="stepbar" role="toolbar" aria-label="단계 실행" hidden>
-            <input id="step-range" class="step-range" type="range" min="0" max="0" value="0" aria-label="단계" />
-            <div class="step-row">
-              <button id="step-back" class="step-button" type="button" title="뒤로 (←)" aria-keyshortcuts="ArrowLeft"><span aria-hidden="true">◀</span><span class="label">뒤로</span></button>
-              <button id="step-next" class="step-button" type="button" title="앞으로 (→)" aria-keyshortcuts="ArrowRight"><span aria-hidden="true">▶</span><span class="label">앞으로</span></button>
-              <button id="step-over" class="step-button" type="button" title="건너뛰기 (⇧→, 뒤로는 ⇧←)" aria-keyshortcuts="Shift+ArrowRight"><span aria-hidden="true">↷</span><span class="label">건너뛰기</span></button>
-              <button id="step-out" class="step-button" type="button" title="나가기 (↑)" aria-keyshortcuts="ArrowUp"><span aria-hidden="true">↑</span><span class="label">나가기</span></button>
-              <button id="step-break" class="step-button" type="button" title="다음 중단점까지"><span aria-hidden="true">⏭</span><span class="label">중단점까지</span></button>
-              <span id="step-count" class="step-count">1 / 1</span>
-              <button id="step-exit" class="ghost small" type="button" aria-keyshortcuts="Escape">끝내기</button>
-            </div>
-          </div>
+          <partial name="editor"></partial>
         </section>
 
         <section class="side">
@@ -111,7 +96,6 @@
             <div class="tabs" role="tablist" aria-label="보조 도구">
               <button id="tab-input" role="tab" aria-selected="true" aria-controls="panel-input" type="button">입력</button>
               <button id="tab-dict" role="tab" aria-selected="false" aria-controls="panel-dict" tabindex="-1" type="button">사전</button>
-              <button id="tab-tools" role="tab" aria-selected="false" aria-controls="panel-tools" tabindex="-1" type="button">도구</button>
               <button id="tab-step" role="tab" aria-selected="false" aria-controls="panel-step" tabindex="-1" type="button" hidden>단계</button>
             </div>
 
@@ -125,61 +109,15 @@
               <ul id="dict" class="dict"></ul>
             </div>
 
-            <div id="panel-tools" class="tab-panel tools" role="tabpanel" aria-labelledby="tab-tools" hidden>
-              <div class="tool">
-                <label class="field-label" for="num-input">숫자를 우사기랭 표현식으로</label>
-                <div class="tool-row">
-                  <input id="num-input" inputmode="numeric" autocomplete="off" maxlength="18" placeholder="72" />
-                  <button id="num-insert" class="ghost small" type="button" disabled>편집기에 넣기</button>
-                </div>
-                <code id="num-output" class="tool-output" data-empty="true"></code>
-              </div>
-              <div class="tool">
-                <label class="field-label" for="text-input">문자열을 출력하는 프로그램</label>
-                <textarea id="text-input" rows="2" spellcheck="false" placeholder="야하! 우라~"></textarea>
-                <button id="text-make" class="ghost small" type="button">프로그램 만들기</button>
-              </div>
-            </div>
-
             <div id="panel-step" class="tab-panel step-panel" role="tabpanel" aria-labelledby="tab-step" hidden>
-              <div id="step-what" class="step-what" aria-live="polite"></div>
-              <h3 class="step-head">변수</h3>
-              <ul id="step-vars" class="step-vars"></ul>
-              <h3 class="step-head">호출 스택</h3>
-              <ol id="step-calls" class="step-calls"></ol>
+              <partial name="step"></partial>
             </div>
           </div>
         </section>
       </main>
 
-      <footer class="statusbar">
-        <span id="status" class="status" data-state="idle">준비됨</span>
-        <span id="cursor" class="cursor">1줄 1칸</span>
-      </footer>
+      <partial name="status"></partial>
     </div>
-
-    <section id="docs" class="docs" aria-labelledby="docs-title">
-      <div class="docs-intro">
-        <h2 id="docs-title">둘러보기</h2>
-        <p>숫자는 <code>야하!!!</code>, 변수는 <code>우라</code>, 함수는 <code>하아</code>. 우사기의 말만으로 함수를 값처럼 주고받는 언어입니다. 예제를 편집기로 열어 직접 고쳐 보세요.</p>
-        <nav aria-label="둘러보기 목차">
-          <ol id="toc" class="toc"></ol>
-        </nav>
-      </div>
-      <div id="tour" class="tour"></div>
-    </section>
-
-    <footer class="site-footer">
-      <p class="meta">
-        <span id="version">우사기랭</span>
-        <span aria-hidden="true">·</span>
-        <a href="https://github.com/usagi-lang/fp-usagi/blob/main/CHANGELOG.md" target="_blank" rel="noopener">바뀐 점</a>
-        <span aria-hidden="true">·</span>
-        <a href="https://github.com/usagi-lang/fp-usagi" target="_blank" rel="noopener">GitHub</a>
-        <span aria-hidden="true">·</span>
-        MIT 라이선스
-      </p>
-    </footer>
 
     <script type="module" src="./src/main.ts"></script>
   </body>
