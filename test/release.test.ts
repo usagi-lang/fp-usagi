@@ -8,9 +8,11 @@ import { LANGUAGE } from '../src/language.ts';
 import type { Language } from '../src/language.ts';
 import { Words } from '../src/words.ts';
 import { STANDARD } from '../src/std.ts';
-import { DICTIONARY } from '../web/src/docs.ts';
+import { DICTIONARY } from '../web/src/dictionary.ts';
 import { LESSONS } from '../web/src/lessons.ts';
 import { meaning } from '../web/src/meaning.ts';
+import { readShare, shareHash } from '../web/src/share.ts';
+import { TOUR } from '../web/src/tour.ts';
 import { notes } from '../scripts/release-notes.ts';
 import pkg from '../package.json' with { type: 'json' };
 
@@ -100,7 +102,7 @@ describe('문서', () => {
   test('플레이그라운드가 모든 키워드의 뜻을 풀어 준다', () => {
     for (const keyword of KEYWORDS) {
       const text = meaning(keyword);
-      assert.ok(text && !text.includes('하지 않는 말'), keyword);
+      assert.ok(text && !text.includes('아닌 단어'), keyword);
     }
   });
 
@@ -131,8 +133,52 @@ describe('문서', () => {
   });
 });
 
+const tourFiles = (item: (typeof TOUR)[number]): Files => Object.fromEntries((item.modules ?? []).map((module) => [module.name, module.code]));
+
+describe('문법 페이지', () => {
+  test('예제에 적힌 결과가 실제 출력과 같다', () => {
+    for (const item of TOUR) assert.equal(shown(item.code, item.input, tourFiles(item)), item.result, item.title);
+  });
+
+  test('예제는 경고 없이 돌고, 검사에서도 문제가 없고, 이미 정리된 모양이다', () => {
+    const usagi = new Words(LANGUAGE);
+    for (const item of TOUR) {
+      const files = tourFiles(item);
+      assert.deepEqual(warned(item.code, item.input, files), [], item.title);
+      assert.deepEqual(check(item.code, usagi, { load: (file) => files[file] ?? null }), [], item.title);
+      for (const code of [item.code, ...Object.values(files)]) assert.equal(format(code, usagi), code, item.title);
+    }
+  });
+
+  test('예제마다 주소가 겹치지 않고, 이어지는 레슨이 있다', () => {
+    assert.equal(new Set(TOUR.map((item) => item.id)).size, TOUR.length);
+    for (const item of TOUR) {
+      assert.match(item.id, /^[a-z-]+$/);
+      assert.ok(LESSONS.some((lesson) => lesson.id === item.lesson), `${item.title}: ${item.lesson}`);
+    }
+  });
+
+  test('예전 둘러보기 번호 주소는 같은 예제로 간다', () => {
+    assert.equal(TOUR.length, 30);
+    assert.equal(TOUR[0].id, 'numbers');
+    assert.equal(TOUR[13].id, 'list-functions');
+    assert.equal(TOUR[29].id, 'stepping');
+  });
+
+  test('공유 링크는 코드와 파일과 입력을 그대로 되살린다', () => {
+    const one = { files: [['공유된 코드.yaha', '미이이야하 야하!!!\n']] as [string, string][], input: '' };
+    const many = { files: [['main.yaha', '야푸푸푸푸푸 우라랏\n'], ['우라랏.yaha', '푸루야 우\n']] as [string, string][], input: '하치와레\n우사기\n' };
+    assert.deepEqual(readShare(`#${shareHash(one)}`), one);
+    assert.deepEqual(readShare(`#${shareHash(many)}`), many);
+    assert.match(shareHash(one), /^c=[\w-]+$/);
+    assert.equal(readShare('#c=%%%'), null);
+    assert.equal(readShare('#f=bm90IGpzb24'), null);
+    assert.equal(readShare('#docs'), null);
+  });
+});
+
 describe('웹 페이지', () => {
-  for (const path of ['', 'tutorial/']) {
+  for (const path of ['', 'tutorial/', 'docs/']) {
     const page = read(`web/${path}index.html`);
     const meta = (property: string) => page.match(new RegExp(`<meta (?:property|name)="${property}" content="([^"]+)"`))?.[1];
 

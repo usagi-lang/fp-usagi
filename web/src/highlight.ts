@@ -2,6 +2,7 @@ import { LANGUAGE } from '../../src/language.ts';
 import { Words } from '../../src/words.ts';
 import type { Keyword } from '../../src/words.ts';
 import type { Pos } from '../../src/error.ts';
+import { meaning } from './meaning.ts';
 
 const words = new Words(LANGUAGE);
 
@@ -106,10 +107,10 @@ export const inline = (text: string) =>
     .replace(/`([^`]+)`/g, (_, code: string) => `<code>${code}</code>`)
     .replace(/\*\*([^*]+)\*\*/g, (_, bold: string) => `<strong>${bold}</strong>`);
 
-const paintWords = (text: string) =>
+export const paintWords = (text: string) =>
   text.replace(/\S+/g, (word) => {
     const kind = tokenClass(word);
-    return kind === 'bad' ? escape(word) : `<span class="t-${kind}">${escape(word)}</span>`;
+    return kind === 'bad' ? escape(word) : `<span class="t-${kind}" title="${escape(meaning(word)).replace(/"/g, '&quot;')}">${escape(word)}</span>`;
   });
 
 export const prose = (text: string) =>

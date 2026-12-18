@@ -23,6 +23,6 @@ export default defineConfig({
   build: {
     outDir: '../dist',
     emptyOutDir: true,
-    rolldownOptions: { input: { index: file('index.html'), tutorial: file('tutorial/index.html') } },
+    rolldownOptions: { input: { index: file('index.html'), tutorial: file('tutorial/index.html'), docs: file('docs/index.html') } },
   },
 });

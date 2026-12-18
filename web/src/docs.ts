@@ -1,91 +1,114 @@
-import { STANDARD } from '../../src/std.ts';
+import { version } from '../../package.json';
+import { DICTIONARY } from './dictionary.ts';
+import { escape, highlight, paintWords, prose } from './highlight.ts';
+import { CHAPTERS, LESSONS } from './lessons.ts';
+import { shareHash } from './share.ts';
+import { TOUR } from './tour.ts';
+import type { TourItem } from './tour.ts';
+import './style.css';
+import './docs.css';
 
-export type Entry = { word: string; meaning: string; snippet: string };
+const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const order = (item: TourItem) => LESSONS.findIndex((lesson) => lesson.id === item.lesson);
+const chapters = CHAPTERS.map((chapter, index) => ({
+  id: `chapter-${index + 1}`,
+  title: chapter.title,
+  items: TOUR.filter((item) => chapter.lessons.some((lesson) => lesson.id === item.lesson)).sort((a, b) => order(a) - order(b)),
+}));
 
-export const DICTIONARY: Entry[] = [
-  { word: '야하!!!', meaning: '정수 (`!` 개수)', snippet: '야하!!!' },
-  { word: '이야하!', meaning: '부호 바꾸기', snippet: '이야하!' },
-  { word: '우라', meaning: '변수 (글자 수로 구분)', snippet: '우라' },
-  { word: '미야아아', meaning: '바인딩', snippet: '미야아아 우 야하!' },
-  { word: '미야아아 유후 우 우라', meaning: '구조 분해 (match 패턴을 모두 쓸 수 있음)', snippet: '미야아아 유후 우 우라 ' },
-  { word: '미이이야하', meaning: '정수 출력', snippet: '미이이야하 ' },
-  { word: '미이이이야하', meaning: '문자 출력', snippet: '미이이이야하 ' },
-  { word: '미이이이이야하', meaning: '문자열 출력 (코드 포인트 리스트)', snippet: '미이이이이야하 ' },
-  { word: '미이이이이이야하', meaning: '문자열 출력하고 줄바꿈', snippet: '미이이이이이야하 ' },
-  { word: '미이야하', meaning: '값을 문자열로 (미이이야하가 출력할 모양)', snippet: '미이야하 ' },
-  { word: '미야하', meaning: '값 들여다보기 (위치와 함께 보여 주고 그대로 반환)', snippet: '미야하 ' },
-  { word: '야푸', meaning: '입력에서 문자 하나 읽기', snippet: '야푸' },
-  { word: '야푸푸', meaning: '한 줄 읽기 ([줄], 입력이 끝나면 우이)', snippet: '야푸푸' },
-  { word: '야푸푸푸', meaning: '남은 줄 전체 읽기 (줄 리스트)', snippet: '야푸푸푸' },
-  { word: '야푸푸푸푸', meaning: '명령줄 인자 (문자열 리스트)', snippet: '야푸푸푸푸' },
-  { word: '야푸푸푸푸푸', meaning: '모듈 불러오기 (아톰이면 그 이름의 .yaha 파일, 정수면 표준 모듈)', snippet: '야푸푸푸푸푸 ' },
-  { word: '야푸야하', meaning: '문자열을 정수로 ([정수], 아니면 우이)', snippet: '야푸야하 ' },
-  { word: '푸릿', meaning: '더하기', snippet: '푸릿 ' },
-  { word: '푸리릿', meaning: '빼기', snippet: '푸리릿 ' },
-  { word: '푸리리릿', meaning: '곱하기', snippet: '푸리리릿 ' },
-  { word: '푸리리리릿', meaning: '나누기 (0 쪽으로 버림)', snippet: '푸리리리릿 ' },
-  { word: '푸리리리리릿', meaning: '나머지 (부호는 나뉘는 수를 따름)', snippet: '푸리리리리릿 ' },
-  { word: '푸루', meaning: '같다', snippet: '푸루 ' },
-  { word: '푸루루', meaning: '작다', snippet: '푸루루 ' },
-  { word: '푸루루루', meaning: '크다', snippet: '푸루루루 ' },
-  { word: '푸루 우 우라 야하! 야하', meaning: '조건식 (같으면 앞의 값, 아니면 뒤의 값)', snippet: '푸루 우 우라 야하! 야하' },
-  { word: '푸루루루루 하! 하?', meaning: '패턴 매칭 (match), 분기는 한 줄에 하나씩', snippet: '푸루루루루 우 하!\n  야 우\n하?' },
-  { word: '야', meaning: '와일드카드 패턴', snippet: '야' },
-  { word: '야?', meaning: 'match 가드 (패턴 다음에 조건)', snippet: '야? ' },
-  { word: '야야', meaning: '두 패턴 중 하나에 맞으면 (or 패턴)', snippet: '야야 ' },
-  { word: '미야아아 우 유후 우라 야', meaning: '패턴에 맞춰 보면서 값 전체도 바인딩 (as 패턴)', snippet: '미야아아 우 ' },
-  { word: '우랏', meaning: '아톰 (우랏, 우라랏, … 글자 수로 구분)', snippet: '우랏' },
-  { word: '우랏-', meaning: '아톰 생성자 ([우랏, 값] 만들기, 패턴에도 씀)', snippet: '우랏- ' },
-  { word: '야하?', meaning: '정수인지 판별', snippet: '야하? ' },
-  { word: '우이?', meaning: '리스트인지 판별', snippet: '우이? ' },
-  { word: '우랏?', meaning: '아톰인지 판별', snippet: '우랏? ' },
-  { word: '후응?', meaning: '함수인지 판별', snippet: '후응? ' },
-  { word: '피야?', meaning: '딕셔너리인지 판별', snippet: '피야? ' },
-  { word: '하! 하?', meaning: '블록', snippet: '하!\n  \n하?' },
-  { word: '우라-야하! 하아! 하아?', meaning: '함수 선언', snippet: '우라-야하! 하아! 우\n푸루야 우\n하아?\n' },
-  { word: '하아-', meaning: '함수 호출', snippet: '하아- ' },
-  { word: '하아', meaning: '함수 값', snippet: '하아' },
-  { word: '우-', meaning: '변수에 담긴 함수 호출', snippet: '우- ' },
-  { word: '우라-야하! 우 하! 하?', meaning: '익명 함수', snippet: '우라-야하! 우 하! 푸루야 우 하?' },
-  { word: '푸루야', meaning: '값 반환', snippet: '푸루야 ' },
-  { word: '푸루야!', meaning: '메시지를 남기고 멈추기', snippet: '푸루야! ' },
-  { word: '푸루!', meaning: '두 값이 같은지 확인 (다르면 멈춤)', snippet: '푸루! ' },
-  { word: '우이', meaning: '빈 리스트', snippet: '우이' },
-  { word: '유후', meaning: '리스트 앞에 원소 붙이기 (cons)', snippet: '유후 ' },
-  { word: '유후후', meaning: '첫 원소 (head)', snippet: '유후후 ' },
-  { word: '유후후후', meaning: '첫 원소를 뺀 나머지 (tail)', snippet: '유후후후 ' },
-  { word: '유후후후후', meaning: '정수 범위 리스트 (양 끝 포함)', snippet: '유후후후후 ' },
-  { word: '유후후후후후', meaning: '길이 (length)', snippet: '유후후후후후 ' },
-  { word: '유후후후후후후', meaning: '역순 (reverse)', snippet: '유후후후후후후 ' },
-  { word: '유후후후후후후후', meaning: '두 리스트 연결 (append)', snippet: '유후후후후후후후 ' },
-  { word: '유후후후후후후후후', meaning: '앞에서 N개 (take)', snippet: '유후후후후후후후후 ' },
-  { word: '유후후후후후후후후후', meaning: '앞에서 N개 제외 (drop)', snippet: '유후후후후후후후후후 ' },
-  { word: '유후후후후후후후후후후', meaning: '같은 위치의 원소끼리 쌍 만들기 (zip)', snippet: '유후후후후후후후후후후 ' },
-  { word: '유후후후후후후후후후후후', meaning: '구분값으로 나누기 (split)', snippet: '유후후후후후후후후후후후 ' },
-  { word: '유후후후후후후후후후후후후', meaning: '구분을 넣어 잇기 (join)', snippet: '유후후후후후후후후후후후후 ' },
-  { word: '피야', meaning: '빈 딕셔너리', snippet: '피야' },
-  { word: '피야야', meaning: '키에 값 넣기 (키 값 딕셔너리)', snippet: '피야야 ' },
-  { word: '피야야야', meaning: '키로 찾기 ([값], 없으면 우이)', snippet: '피야야야 ' },
-  { word: '피야야야야', meaning: '키 빼기', snippet: '피야야야야 ' },
-  { word: '피야야야야야', meaning: '[키, 값] 쌍의 리스트로 (키 순서)', snippet: '피야야야야야 ' },
-  { word: '피야야야야야야', meaning: '[키, 값] 쌍의 리스트로 딕셔너리 만들기', snippet: '피야야야야야야 ' },
-  { word: '야앗', meaning: '모든 원소에 함수 적용 (map)', snippet: '야앗 ' },
-  { word: '야아앗', meaning: '술어가 참인 원소만 남기기 (filter)', snippet: '야아앗 ' },
-  { word: '야아아앗', meaning: '왼쪽부터 접기 (fold)', snippet: '야아아앗 ' },
-  { word: '야아아아앗', meaning: '매핑한 리스트를 이어 붙이기 (flatMap)', snippet: '야아아아앗 ' },
-  { word: '야아아아아앗', meaning: '술어를 만족하는 원소가 있으면 1 (any)', snippet: '야아아아아앗 ' },
-  { word: '야아아아아아앗', meaning: '모든 원소가 술어를 만족하면 1 (all)', snippet: '야아아아아아앗 ' },
-  { word: '야아아아아아아앗', meaning: '술어를 만족하는 첫 원소 (find)', snippet: '야아아아아아아앗 ' },
-  { word: '야아아아아아아아앗', meaning: '비교 함수로 정렬 (sortBy)', snippet: '야아아아아아아아앗 ' },
-  { word: '후응', meaning: '첫 매개변수 채우기 (부분 적용)', snippet: '후응 ' },
-  { word: '후으응', meaning: '함수 합성 (앞 함수 먼저)', snippet: '후으응 ' },
-  { word: '후으으응', meaning: '값을 함수에 넘기기 (파이프)', snippet: '후으으응 ' },
-  { word: '후으으으응', meaning: '첫째와 둘째 인자 순서 바꾸기 (flip)', snippet: '후으으으응 ' },
-  { word: '이 푸릿', meaning: '키워드를 함수 값으로 (띄어 씀)', snippet: '이 ' },
-  { word: '#', meaning: '주석', snippet: '# ' },
-  ...STANDARD.map((module, k) => {
-    const word = `야푸푸푸푸푸 야하${'!'.repeat(k + 1)}`;
-    const names = module.functions.map((fn) => fn.split(' `')[0]).join(', ');
-    return { word, meaning: `표준 모듈 ${k + 1}번 ${module.name}: ${names}`, snippet: word };
-  }),
-];
+function sample(code: string, name = ''): string {
+  const caption = name ? `<p class="sample-name">${escape(name)}</p>` : '';
+  return `${caption}<pre class="sample"><code>${highlight(code.trimEnd()).trimEnd()}</code></pre>`;
+}
+
+function playground(item: TourItem): string {
+  const main: [string, string] = [`${item.title}.yaha`, item.code];
+  const files = [main, ...(item.modules ?? []).map((module): [string, string] => [module.name, module.code])];
+  return `../#${shareHash({ files, input: item.input ?? '' })}`;
+}
+
+function entry(item: TourItem): string {
+  const lesson = LESSONS.find((each) => each.id === item.lesson)!;
+  const input = item.input ? `입력 <code>${escape(item.input.replace(/\n/g, '↵'))}</code> · ` : '';
+  return `
+    <article class="tour-item" id="${item.id}">
+      <h3>${escape(item.title)}</h3>
+      <p>${prose(item.text)}</p>
+      ${(item.modules ?? []).map((module) => sample(module.code, module.name)).join('')}
+      ${sample(item.code, item.modules ? `${item.title}.yaha` : '')}
+      <div class="tour-foot">
+        <span class="result">${input}결과 <code>${escape(item.result)}</code></span>
+        <span class="tour-links">
+          <a class="ghost small" href="${playground(item)}">플레이그라운드에서 열기</a>
+          <a class="ghost small" href="../tutorial/#${lesson.id}" title="${escape(lesson.title)} 레슨">레슨으로</a>
+        </span>
+      </div>
+    </article>`;
+}
+
+function render(): void {
+  byId('chapters').innerHTML = chapters
+    .map((chapter) => `<section class="chapter" id="${chapter.id}"><h2>${escape(chapter.title)}</h2>${chapter.items.map(entry).join('')}</section>`)
+    .join('');
+  byId('toc').innerHTML =
+    chapters
+      .map(
+        (chapter) =>
+          `<li data-chapter="${chapter.id}"><a href="#${chapter.id}">${escape(chapter.title)}</a><ol>${chapter.items
+            .map((item) => `<li data-item="${item.id}"><a href="#${item.id}">${escape(item.title)}</a></li>`)
+            .join('')}</ol></li>`,
+      )
+      .join('') + '<li data-chapter="keywords"><a href="#keywords">전체 키워드</a></li>';
+  byId('keyword-rows').innerHTML = DICTIONARY.map(
+    (row) => `<tr><td><code>${paintWords(row.word)}</code></td><td>${prose(row.meaning)}</td></tr>`,
+  ).join('');
+  byId('version').textContent = `우사기랭 ${version}`;
+}
+
+function filter(query: string): void {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = (element: HTMLElement) => {
+    const text = element.textContent!.toLowerCase();
+    return words.every((word) => text.includes(word));
+  };
+  let found = 0;
+  for (const chapter of chapters) {
+    let shown = 0;
+    for (const item of chapter.items) {
+      const visible = matches(byId(item.id));
+      byId(item.id).hidden = !visible;
+      document.querySelector<HTMLElement>(`[data-item="${item.id}"]`)!.hidden = !visible;
+      if (visible) shown++;
+    }
+    byId(chapter.id).hidden = !shown;
+    document.querySelector<HTMLElement>(`[data-chapter="${chapter.id}"]`)!.hidden = !shown;
+    found += shown;
+  }
+  let rows = 0;
+  for (const row of byId('keyword-rows').querySelectorAll('tr')) {
+    row.hidden = !matches(row);
+    if (!row.hidden) rows++;
+  }
+  byId('keywords').hidden = !rows;
+  document.querySelector<HTMLElement>('[data-chapter="keywords"]')!.hidden = !rows;
+  byId('empty').hidden = found + rows > 0;
+}
+
+function jump(): void {
+  const old = /^#lesson-(\d+)$/.exec(location.hash);
+  const item = old ? TOUR[Number(old[1]) - 1] : undefined;
+  if (item) history.replaceState(null, '', `#${item.id}`);
+  const target = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
+  target?.scrollIntoView();
+}
+
+render();
+jump();
+const search = byId<HTMLInputElement>('search');
+search.addEventListener('input', () => filter(search.value));
+document.addEventListener('keydown', (event) => {
+  if (event.key === '/' && document.activeElement !== search) {
+    event.preventDefault();
+    search.focus();
+  }
+});

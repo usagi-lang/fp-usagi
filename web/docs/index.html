@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>우사기랭 문법</title>
+    <meta name="description" content="우사기 말로 쓰는 함수형 언어, 우사기랭의 문법을 예제 30개와 전체 키워드 목록으로 정리했습니다." />
+    <link rel="canonical" href="https://usagi-lang.github.io/fp-usagi/docs/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="우사기랭" />
+    <meta property="og:locale" content="ko_KR" />
+    <meta property="og:url" content="https://usagi-lang.github.io/fp-usagi/docs/" />
+    <meta property="og:title" content="우사기랭 문법" />
+    <meta property="og:description" content="우사기 말로 쓰는 함수형 언어, 우사기랭의 문법을 예제 30개와 전체 키워드 목록으로 정리했습니다." />
+    <meta property="og:image" content="https://usagi-lang.github.io/fp-usagi/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="우사기랭, 우사기 말로 쓰는 함수형 프로그래밍 언어. 리스트에 map을 적용하는 코드와 그 결과." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <partial name="head"></partial>
+  </head>
+  <body>
+    <partial name="credit"></partial>
+    <header class="topbar docs-topbar">
+      <a class="brand" href="../" aria-label="우사기랭 플레이그라운드로">
+        <span class="wordmark">우사기랭</span>
+        <span class="bubble" aria-hidden="true">우라-야하!</span>
+      </a>
+      <div class="toolbar">
+        <label class="search">
+          <span class="visually-hidden">문법 찾기</span>
+          <input id="search" type="search" placeholder="문법 찾기" autocomplete="off" spellcheck="false" />
+        </label>
+        <a class="ghost" href="../tutorial/">튜토리얼</a>
+        <a class="ghost" href="../">플레이그라운드</a>
+      </div>
+    </header>
+
+    <main class="docs">
+      <nav class="docs-toc" aria-label="문법 차례">
+        <ol id="toc"></ol>
+      </nav>
+      <div class="docs-body">
+        <header class="docs-intro">
+          <h1>문법</h1>
+          <p>우사기랭의 문법을 튜토리얼과 같은 순서로 정리했습니다. 예제마다 실행 결과가 있고, 플레이그라운드에서 바로 열거나 같은 내용을 다루는 레슨으로 갈 수 있습니다. 맨 아래에는 전체 키워드가 있습니다.</p>
+        </header>
+        <div id="chapters"></div>
+        <section id="keywords" class="keyword-table" aria-labelledby="keywords-title">
+          <h2 id="keywords-title">전체 키워드</h2>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">키워드</th>
+                <th scope="col">뜻</th>
+              </tr>
+            </thead>
+            <tbody id="keyword-rows"></tbody>
+          </table>
+        </section>
+        <p id="empty" class="empty" hidden>찾는 문법이 없습니다. 다른 키워드나 뜻으로 찾아보세요.</p>
+      </div>
+    </main>
+
+    <footer class="docs-foot">
+      <p class="about">
+        <span id="version">우사기랭</span>
+        <a href="https://github.com/usagi-lang/fp-usagi/blob/main/CHANGELOG.md" target="_blank" rel="noopener">바뀐 점</a>
+        <a href="https://github.com/usagi-lang/fp-usagi" target="_blank" rel="noopener">GitHub</a>
+      </p>
+    </footer>
+
+    <script type="module" src="../src/docs.ts"></script>
+  </body>
+</html>

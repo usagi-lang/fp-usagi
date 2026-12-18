@@ -11,8 +11,9 @@
 | 키워드 | [src/language.ts](src/language.ts), [src/words.ts](src/words.ts) | |
 | 동작 | [src/interpreter.ts](src/interpreter.ts) | |
 | 문법 색 | [web/src/highlight.ts](web/src/highlight.ts) | `pnpm typecheck`가 빠진 키워드를 잡습니다 |
-| 사전 | [web/src/docs.ts](web/src/docs.ts)의 `DICTIONARY`, [README.md](README.md)의 사전 표 | 모든 키워드가 두 곳에 있는지 봅니다 |
-| 튜토리얼 | [web/src/lessons.ts](web/src/lessons.ts) | 정답은 통과하고 시작 코드는 통과하지 않는지, 정답에 오류나 경고가 없는지 봅니다 |
+| 사전 | [web/src/dictionary.ts](web/src/dictionary.ts)의 `DICTIONARY`, [README.md](README.md)의 사전 표 | 모든 키워드가 두 곳에 있는지 봅니다 |
+| 튜토리얼 | [web/src/lessons.ts](web/src/lessons.ts) | 정답은 통과하고 시작 코드는 통과하지 않는지, 정답에 오류나 경고가 없는지, 레슨마다 새 개념이 둘을 넘지 않고 고칠 단어가 다섯 개 이내인지 봅니다 |
+| 문법 페이지 | [web/src/tour.ts](web/src/tour.ts) | 적힌 결과와 실제 출력이 같은지, 예제마다 이어지는 레슨이 있는지 봅니다 |
 | 둘러보기 | README의 둘러보기 | 적힌 결과와 실제 출력이 같은지 봅니다 |
 | 명세 | README의 문장 · 식 · 평가 규칙 표 | |
 | 예제 | [examples/](examples), [web/src/examples.ts](web/src/examples.ts), README의 예제 표 | 모든 예제가 오류 없이 돌고, 세 곳에 다 있는지 봅니다. 여러 파일로 된 예제는 `main.yaha`가 있는 폴더 하나로 둡니다 |
