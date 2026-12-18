@@ -1,7 +1,7 @@
 import { LANGUAGE } from '../../src/language.ts';
 import { Words } from '../../src/words.ts';
 import type { Keyword } from '../../src/words.ts';
-import { DICTIONARY } from './docs.ts';
+import { DICTIONARY } from './dictionary.ts';
 
 const words = new Words(LANGUAGE);
 
@@ -41,6 +41,6 @@ export function meaning(text: string): string {
     case 'funcRef':
       return `함수 값 (\`${LANGUAGE.FunctionUnit}\` ${word.index}개)`;
     case 'unknown':
-      return '우사기가 하지 않는 말';
+      return '키워드도 변수도 아닌 단어';
   }
 }

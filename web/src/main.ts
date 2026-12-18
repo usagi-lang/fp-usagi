@@ -1,10 +1,11 @@
 import { encodeNumber, encodeText } from '../../src/encode.ts';
 import { LANGUAGE } from '../../src/language.ts';
-import { DICTIONARY } from './docs.ts';
+import { DICTIONARY } from './dictionary.ts';
 import { EXAMPLES } from './examples.ts';
 import type { Example } from './examples.ts';
 import { highlight, inline } from './highlight.ts';
 import { dropdown } from './menu.ts';
+import { readShare, shareHash } from './share.ts';
 import { addFile, byId, files, insert, load, setStatus, setup, source, stdin, tidy, tidyKey, words } from './studio.ts';
 import type { File } from './studio.ts';
 
@@ -62,40 +63,9 @@ function addModule(): void {
   source.focus();
 }
 
-function toBase64Url(text: string): string {
-  let binary = '';
-  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-function fromBase64Url(data: string): string | null {
-  try {
-    const binary = atob(data.replace(/-/g, '+').replace(/_/g, '/'));
-    return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(binary, (c) => c.charCodeAt(0)));
-  } catch {
-    return null;
-  }
-}
-
-function readShared(): File[] | null {
-  const data = location.hash.slice(3);
-  if (location.hash.startsWith('#c=')) {
-    const text = fromBase64Url(data);
-    return text === null ? null : [{ name: '공유된 코드.yaha', source: text }];
-  }
-  if (!location.hash.startsWith('#f=')) return null;
-  try {
-    const pairs: unknown = JSON.parse(fromBase64Url(data) ?? 'null');
-    return isPairs(pairs) && pairs.length > 0 ? pairs.map(([name, text]) => ({ name, source: text })) : null;
-  } catch {
-    return null;
-  }
-}
-
 async function share(): Promise<void> {
   const url = new URL(location.href);
-  url.hash =
-    files.length === 1 ? `c=${toBase64Url(files[0].source)}` : `f=${toBase64Url(JSON.stringify(files.map((file) => [file.name, file.source])))}`;
+  url.hash = shareHash({ files: files.map((file) => [file.name, file.source]), input: stdin.value });
   history.replaceState(null, '', url);
   try {
     await navigator.clipboard.writeText(url.href);
@@ -205,7 +175,7 @@ function setupExamples(): void {
 
 function start(): void {
   if (/^#(docs|lesson-\d+)$/.test(location.hash)) {
-    location.replace('tutorial/');
+    location.replace(location.hash === '#docs' ? 'docs/' : `docs/${location.hash}`);
     return;
   }
   setup({ missing: "편집기 위의 '+'로 파일을 더하면 돼", removable: true, changed: saveDraft, stepped });
@@ -220,10 +190,13 @@ function start(): void {
     source.focus();
   });
 
-  const shared = readShared();
+  const shared = readShare(location.hash);
   const draft = readDraft();
   if (shared) {
-    load(shared);
+    load(
+      shared.files.map(([name, text]) => ({ name, source: text })),
+      shared.input,
+    );
     setStatus('공유된 코드를 열었습니다', 'idle');
   } else if (draft) {
     load(withModules(draft.name || 'main.yaha', draft.source, draft.modules), draft.input);

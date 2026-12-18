@@ -142,6 +142,139 @@
   white-space: pre-wrap;
 }
 
+.hints {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0.75rem 0 0;
+  padding: 0 0 0 1.25rem;
+  line-height: 1.65;
+}
+
+.hints:empty {
+  display: none;
+}
+
+.hints code {
+  padding: 0.05rem 0.3rem;
+  border-radius: 0.3rem;
+  background: oklch(from var(--panel) l c h / 0.75);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.hint {
+  margin: 0.75rem 0 0;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid oklch(from var(--ink) l c h / 0.2);
+  border-radius: 0.4rem;
+  background: oklch(from var(--panel) l c h / 0.6);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.hint:hover {
+  background: var(--panel);
+}
+
+.keywords {
+  margin: 0 0 1.25rem;
+}
+
+.keywords-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0 0 0.375rem;
+}
+
+.keywords h2 {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.keywords-head a,
+.keywords .learned {
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+}
+
+.keywords-head a:hover,
+.keywords .learned:hover {
+  color: var(--ink);
+}
+
+.keywords ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.keywords li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.keyword {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.4rem 0.25rem;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.keyword:hover {
+  background: var(--panel-2);
+}
+
+.keyword > code {
+  flex: none;
+  font-family: var(--font-code);
+  font-size: var(--code-size);
+  white-space: nowrap;
+}
+
+.keyword .meaning {
+  min-width: 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.keywords .fresh {
+  flex: none;
+  padding: 0.05rem 0.4rem;
+  border-radius: 0.3rem;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.keywords .learned {
+  flex: none;
+  max-width: 9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .lesson-foot {
   display: flex;
   justify-content: space-between;
@@ -316,4 +449,10 @@
   .topbar .bubble {
     display: none;
   }
+}
+
+.keyword .meaning code {
+  padding: 0 0.25rem;
+  border-radius: 0.25rem;
+  background: var(--panel-2);
 }

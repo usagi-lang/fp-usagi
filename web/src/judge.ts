@@ -12,6 +12,25 @@ const rows = (text: string) => text.trimEnd().split('\n').map((row) => row.trimE
 const code = (text: string) => `\`${text.trimEnd().replace(/\n/g, ' ↵ ')}\``;
 const fail = (reason: string): Verdict => ({ pass: false, reason });
 
+function noun(word: string): string {
+  switch (words.classify(word).kind) {
+    case 'variable':
+      return '변수를';
+    case 'atom':
+      return '아톰을';
+    case 'tag':
+      return '아톰 생성자를';
+    case 'varCall':
+    case 'funcCall':
+    case 'funcRef':
+    case 'funcDecl':
+    case 'funcEnd':
+      return '함수를';
+    default:
+      return '키워드를';
+  }
+}
+
 function difference(output: string, goal: string): string | null {
   const got = rows(output);
   const want = rows(goal);
@@ -33,14 +52,14 @@ function missing(lesson: Lesson, program: Program): string | null {
   for (const use of lesson.uses ?? []) {
     const choices = Array.isArray(use) ? use : [use];
     if (choices.length > 1) {
-      if (!choices.some((word) => counts.has(key(word)))) return `출력은 맞습니다. 이번에는 ${choices.map(code).join(' 또는 ')} 말을 써서 풀어 보세요.`;
+      if (!choices.some((word) => counts.has(key(word)))) return `출력은 맞습니다. 이번에는 ${choices.map(code).join(' 또는 ')} ${noun(choices[0])} 써서 풀어 보세요.`;
       continue;
     }
     const [word] = choices;
     const count = (needed.get(word) ?? 0) + 1;
     needed.set(word, count);
     const have = counts.get(key(word)) ?? 0;
-    if (have < count) return have ? `출력은 맞습니다. 이번에는 ${code(word)} 말을 한 번 더 써서 풀어 보세요.` : `출력은 맞습니다. 이번에는 ${code(word)} 말을 써서 풀어 보세요.`;
+    if (have < count) return `출력은 맞습니다. 이번에는 ${code(word)} ${noun(word)} ${have ? '한 번 더 ' : ''}써서 풀어 보세요.`;
   }
   return null;
 }

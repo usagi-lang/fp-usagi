@@ -1373,6 +1373,10 @@ input {
     gap: 0.75rem;
   }
 
+  .toolbar .ghost {
+    padding: 0 0.55rem;
+  }
+
   .cursor {
     display: none;
   }

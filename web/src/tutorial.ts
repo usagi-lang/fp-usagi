@@ -1,15 +1,17 @@
-import { escape, prose } from './highlight.ts';
+import { escape, paintWords, prose } from './highlight.ts';
 import { judge } from './judge.ts';
+import { keywordEntry, kinds } from './keywords.ts';
 import type { Attempt, Program } from './judge.ts';
-import { CHAPTERS, LESSONS, STEP_FROM, answerModules, startModules } from './lessons.ts';
+import { CHAPTERS, LESSONS, MOVED, STEP_FROM, answerModules, lessonCode, startModules } from './lessons.ts';
 import type { Lesson, Module } from './lessons.ts';
 import { dropdown } from './menu.ts';
 import { Runner } from './runner.ts';
-import { allowSteps, byId, files, load, setStatus, setup, source, stdin } from './studio.ts';
+import { allowSteps, byId, files, insert, load, setStatus, setup, source, stdin } from './studio.ts';
 import type { File } from './studio.ts';
 import './tutorial.css';
 
-type Saved = { last: string; done: string[]; code: Record<string, string[]> };
+type Draft = { start: string[]; files: string[] };
+type Saved = { last: string; done: string[]; code: Record<string, Draft> };
 
 const article = byId('lesson');
 const verdict = byId('verdict');
@@ -23,6 +25,8 @@ const MISSING = '이 레슨에 있는 파일만 불러올 수 있어';
 const stepFrom = LESSONS.findIndex((item) => item.id === STEP_FROM);
 const chapterOf = (item: Lesson) => CHAPTERS.find((chapter) => chapter.lessons.includes(item))!;
 const checker = new Runner();
+const FIRST = new Map<string, Lesson>();
+for (const item of LESSONS) for (const kind of kinds(lessonCode(item))) if (!FIRST.has(kind)) FIRST.set(kind, item);
 const closeContents = dropdown(byId<HTMLButtonElement>('contents'), contents);
 
 const saved = read();
@@ -31,15 +35,17 @@ let lesson = LESSONS[0];
 let mine: File[] | null = null;
 let ran: Program | null = null;
 let turn = 0;
+let hinted = 0;
 
 function read(): Saved {
   const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string');
+  const draft = (value: unknown): value is Draft => typeof value === 'object' && value !== null && strings((value as Draft).start) && strings((value as Draft).files);
   try {
     const data = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Saved> | null;
     return {
       last: typeof data?.last === 'string' ? data.last : '',
       done: strings(data?.done) ? data.done.filter((id) => LESSONS.some((item) => item.id === id)) : [],
-      code: Object.fromEntries(Object.entries(data?.code ?? {}).filter(([, code]) => strings(code))),
+      code: Object.fromEntries(Object.entries(data?.code ?? {}).filter(([, code]) => draft(code))),
     };
   } catch {
     return { last: '', done: [], code: {} };
@@ -58,16 +64,21 @@ const asFiles = (code: string, modules: Module[]): File[] => [
 ];
 const startFiles = () => asFiles(lesson.start, startModules(lesson));
 
+const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((text, i) => text === b[i]);
+
 function savedFiles(): File[] {
   const list = startFiles();
-  const code = saved.code[lesson.id];
-  return code?.length === list.length ? list.map((file, i) => ({ ...file, source: code[i] })) : list;
+  const draft = saved.code[lesson.id];
+  const fresh = !draft || !sameList(draft.start, list.map((file) => file.source)) || draft.files.length !== list.length;
+  return fresh ? list : list.map((file, i) => ({ ...file, source: draft.files[i] }));
 }
 
 function changed(): void {
   if (mine) return;
-  if (startFiles().every((file, i) => file.source === files[i]?.source)) delete saved.code[lesson.id];
-  else saved.code[lesson.id] = files.map((file) => file.source);
+  const start = startFiles().map((file) => file.source);
+  const now = files.map((file) => file.source);
+  if (sameList(start, now)) delete saved.code[lesson.id];
+  else saved.code[lesson.id] = { start, files: now };
   save();
 }
 
@@ -149,6 +160,34 @@ function renderNav(): void {
   ).join('');
 }
 
+const attribute = (text: string) => escape(text).replace(/"/g, '&quot;');
+
+function keywordList(): string {
+  const list = kinds(lessonCode(lesson));
+  const fresh = list.filter((kind) => FIRST.get(kind) === lesson);
+  return [...fresh, ...list.filter((kind) => !fresh.includes(kind))]
+    .map((kind) => {
+      const entry = keywordEntry(kind)!;
+      const first = FIRST.get(kind)!;
+      const where =
+        first === lesson
+          ? '<span class="fresh">새 키워드</span>'
+          : `<a class="learned" href="#${first.id}" title="이 키워드를 배운 레슨">${escape(first.title)}</a>`;
+      return `<li><button type="button" class="keyword" data-snippet="${attribute(entry.snippet)}" title="편집기에 넣기"><code>${paintWords(entry.word)}</code><span class="meaning">${prose(entry.meaning)}</span></button>${where}</li>`;
+    })
+    .join('');
+}
+
+function renderHints(): void {
+  byId('hints').innerHTML = lesson.hints
+    .slice(0, hinted)
+    .map((hint) => `<li>${prose(hint)}</li>`)
+    .join('');
+  const button = byId<HTMLButtonElement>('hint');
+  button.hidden = hinted >= lesson.hints.length;
+  button.textContent = lesson.hints.length > 1 ? `힌트 보기 (${hinted + 1}/${lesson.hints.length})` : '힌트 보기';
+}
+
 function renderLesson(): void {
   const index = LESSONS.indexOf(lesson);
   const before = LESSONS[index - 1];
@@ -161,11 +200,21 @@ function renderLesson(): void {
       <p>${prose(lesson.task)}</p>
       <h2>목표 출력</h2>
       <pre>${escape(lesson.goal)}</pre>
+      <ol id="hints" class="hints"></ol>
+      <button id="hint" class="hint" type="button"></button>
+    </section>
+    <section class="keywords" aria-labelledby="keywords-title">
+      <div class="keywords-head">
+        <h2 id="keywords-title">이 레슨의 키워드</h2>
+        <a href="../docs/#keywords">전체 키워드</a>
+      </div>
+      <ul>${keywordList()}</ul>
     </section>
     <nav class="lesson-foot" aria-label="앞뒤 레슨">
       ${before ? `<a href="#${before.id}">← ${escape(before.title)}</a>` : '<span></span>'}
       ${after ? `<a href="#${after.id}">${escape(after.title)} →</a>` : '<a href="../">플레이그라운드 →</a>'}
     </nav>`;
+  renderHints();
   article.scrollTop = 0;
 }
 
@@ -175,8 +224,9 @@ function showAnswer(on: boolean): void {
 }
 
 function open(id: string, focus: boolean): void {
-  lesson = LESSONS.find((item) => item.id === id) ?? LESSONS[0];
+  lesson = LESSONS.find((item) => item.id === (MOVED[id] ?? id)) ?? LESSONS[0];
   mine = null;
+  hinted = 0;
   clearVerdict();
   closeContents();
   showAnswer(false);
@@ -225,6 +275,24 @@ setup({ missing: MISSING, changed, stepped, started, finished });
 byId('reset').addEventListener('click', reset);
 solveButton.addEventListener('click', solve);
 contents.addEventListener('click', closeContents);
-window.addEventListener('hashchange', () => open(location.hash.slice(1), true));
+article.addEventListener('click', (event) => {
+  const target = event.target as HTMLElement;
+  if (target.closest('#hint')) {
+    hinted++;
+    renderHints();
+    const shown = article.querySelectorAll('#hints li');
+    shown[shown.length - 1]?.scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  const keyword = target.closest<HTMLButtonElement>('.keyword');
+  if (keyword) insert(keyword.dataset.snippet!);
+});
+const settle = () => {
+  if (location.hash.slice(1) !== lesson.id) history.replaceState(null, '', `#${lesson.id}`);
+};
+window.addEventListener('hashchange', () => {
+  open(location.hash.slice(1), true);
+  settle();
+});
 open(location.hash.slice(1) || saved.last, false);
-if (location.hash.slice(1) !== lesson.id) history.replaceState(null, '', `#${lesson.id}`);
+settle();
