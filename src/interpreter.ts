@@ -27,12 +27,15 @@ export type Tracer = {
   finish(env: Env): void;
 };
 
+export type HostModule = { name: string; file: string; source: string };
+
 export type IO = {
   write(text: string): void;
   read(): number;
   args?: string[];
   load?(file: string): string | null;
   missing?: string;
+  hosts?: HostModule[];
   warn?(warning: Warning): void;
   peek?(peek: Peek): void;
 };
@@ -134,11 +137,40 @@ export const VALUES = new Set<Keyword>([
   'put', 'get', 'remove', 'entries', 'fromEntries',
 ]);
 
+export function arityOf(fn: Func): number {
+  if (fn.kind === 'composed') return arityOf(fn.first);
+  if (fn.kind === 'flipped') return arityOf(fn.fn) - fn.bound.length;
+  return fn.kind === 'closure' ? fn.params.length : fn.arity;
+}
+
+export function isFunc(value: Value): value is Func {
+  return typeof value === 'object' && (value.kind === 'closure' || value.kind === 'composed' || value.kind === 'builtin' || value.kind === 'flipped');
+}
+
+export function display(value: Value, words: Words): string {
+  if (typeof value === 'bigint') return value.toString();
+  if (isFunc(value)) return value.name;
+  if (value.kind === 'atom') return words.atomName(value.index);
+  if (value.kind === 'dict') return `{${pairs(value.root).map(([key, item]) => `${display(key, words)}: ${display(item, words)}`).join(', ')}}`;
+  const parts: string[] = [];
+  for (let list: List = value; list.kind === 'cons'; list = list.tail) parts.push(display(list.head, words));
+  return `[${parts.join(', ')}]`;
+}
+
+export function missingHost(number: bigint, hosts: number): string {
+  if (!hosts) return `${number}번 호스트 모듈은 여기 없대! 호스트 모듈은 그 모듈을 넣어 주는 실행 환경에서만 쓸 수 있어`;
+  return `${number}번 호스트 모듈은 없대! 이 실행 환경에는 ${hosts === 1 ? '-1번만' : `-1번부터 -${hosts}번까지`} 있어`;
+}
+
+export function hostAt(number: bigint, hosts: HostModule[]): HostModule | undefined {
+  return number < 0n && -number <= BigInt(hosts.length) ? hosts[Number(-number) - 1] : undefined;
+}
+
 const overflowed = (err: unknown) =>
   (err instanceof RangeError && err.message.includes('call stack')) || (err instanceof Error && err.name === 'InternalError');
 
-export function run(source: string, io: IO): void {
-  new Session(io).run(source);
+export function run(source: string, io: IO): Value {
+  return new Session(io).run(source);
 }
 
 export class Session {
@@ -147,8 +179,9 @@ export class Session {
   private env: Env = null;
   private scope: Scope | null = null;
   private warned = new Set<Token>();
-  private modules = new Map<number, Value>();
-  private loading: number[] = [];
+  private modules = new Map<string, Value>();
+  private loading: { key: string; label: string }[] = [];
+  private busy = false;
   private depth = 0;
   private frames = new Array<Token | undefined>(64).fill(undefined);
   private branches = new WeakMap<Block, Branches | null>();
@@ -159,20 +192,46 @@ export class Session {
     this.tracer = tracer;
   }
 
-  run(source: string): void {
-    const nodes = parse(source, this.words);
-    this.depth = 0;
-    try {
+  run(source: string, file?: string): Value {
+    return this.guard(() => {
+      const nodes = parse(source, this.words, file);
       const scope = this.hoist(nodes, this.env, this.scope);
       this.scope = scope;
       const outcome = this.drive(this.sequence({ nodes, i: 0 }, this.env, scope));
+      let value: Value = 0n;
       if (outcome.kind === 'done') this.env = outcome.env;
-      if (outcome.kind === 'tail') this.drive(this.call(outcome.fn, outcome.args, outcome.at));
+      if (outcome.kind === 'return') value = outcome.value;
+      if (outcome.kind === 'tail') value = this.drive(this.call(outcome.fn, outcome.args, outcome.at));
       if (this.tracer) this.tracer.finish(this.env);
+      return value;
+    });
+  }
+
+  invoke(fn: Value, args: Value[]): Value {
+    return this.guard(() => {
+      if (!isFunc(fn)) throw new UsagiError(`호스트가 부른 자리에는 함수가 와야 하는데 ${this.kind(fn)} 왔네!`);
+      const arity = arityOf(fn);
+      if (args.length !== arity) throw new UsagiError(`'${fn.name}' 함수는 매개변수가 ${arity}개인데 인자가 ${args.length}개 왔어!`);
+      return this.drive(this.call(fn, args));
+    });
+  }
+
+  show(value: Value): string {
+    return display(value, this.words);
+  }
+
+  private guard<T>(work: () => T): T {
+    if (this.busy) throw new Error('우사기랭 세션이 실행 중일 때는 run이나 invoke를 다시 부를 수 없습니다.');
+    this.busy = true;
+    this.depth = 0;
+    try {
+      return work();
     } catch (err) {
       if (overflowed(err)) throw new UsagiError('너무 깊이 들어갔어~ 값이나 식이 너무 깊이 겹쳐 있대!');
       if (err instanceof UsagiError) this.trace(err);
       throw err;
+    } finally {
+      this.busy = false;
     }
   }
 
@@ -756,7 +815,7 @@ export class Session {
         if (CALLERS.has(keyword) && this.operands(cur.nodes, cur.i, arity) >= 0) {
           const args = new Array<Value>(arity);
           for (let k = 0; k < arity; k++) args[k] = this.value(cur, env, scope, true)!;
-          return this.invoke(keyword, args, node);
+          return this.perform(keyword, args, node);
         }
         return this.operation(keyword, arity, node, cur, env, scope);
       }
@@ -781,7 +840,7 @@ export class Session {
   private *operation(keyword: Keyword, arity: number, at: Token, cur: Cursor, env: Env, scope: Scope): Task<Value> {
     const args = new Array<Value>(arity);
     for (let k = 0; k < arity; k++) args[k] = this.value(cur, env, scope, true) ?? ((yield this.expr(cur, env, scope)) as Value);
-    return CALLERS.has(keyword) ? ((yield this.invoke(keyword, args, at)) as Value) : this.operate(keyword, args, at);
+    return CALLERS.has(keyword) ? ((yield this.perform(keyword, args, at)) as Value) : this.operate(keyword, args, at);
   }
 
   private reference(at: Token, cur: Cursor): Builtin {
@@ -1082,7 +1141,7 @@ export class Session {
     }
   }
 
-  private *invoke(keyword: Keyword, args: Value[], at: Token): Task<Value> {
+  private *perform(keyword: Keyword, args: Value[], at: Token): Task<Value> {
     if (keyword === 'import') return (yield this.import(args[0], at)) as Value;
     if (keyword === 'pipe') {
       const fn = this.function(args[1], 1, at);
@@ -1275,13 +1334,11 @@ export class Session {
   }
 
   private isFunc(value: Value): value is Func {
-    return typeof value === 'object' && (value.kind === 'closure' || value.kind === 'composed' || value.kind === 'builtin' || value.kind === 'flipped');
+    return isFunc(value);
   }
 
   private arity(fn: Func): number {
-    if (fn.kind === 'composed') return this.arity(fn.first);
-    if (fn.kind === 'flipped') return this.arity(fn.fn) - fn.bound.length;
-    return fn.kind === 'closure' ? fn.params.length : fn.arity;
+    return arityOf(fn);
   }
 
   private *args(fn: Func, at: Token, cur: Cursor, env: Env, scope: Scope): Task<Value[]> {
@@ -1371,7 +1428,7 @@ export class Session {
         if (this.tracer) this.tracer.tail(fn, args);
         continue;
       }
-      result = this.quick(fn, args) ?? ((yield this.invoke(fn.ops[0], [...fn.bound, ...args], fn.at)) as Value);
+      result = this.quick(fn, args) ?? ((yield this.perform(fn.ops[0], [...fn.bound, ...args], fn.at)) as Value);
       break;
     }
     if (this.tracer) this.tracer.leave(result);
@@ -1500,47 +1557,54 @@ export class Session {
     return String.fromCodePoint(Number(code));
   }
 
-  private show(value: Value): string {
-    if (typeof value === 'bigint') return value.toString();
-    if (this.isFunc(value)) return value.name;
-    if (this.isAtom(value)) return this.words.atomName(value.index);
-    if (this.isDict(value)) return `{${pairs(value.root).map(([key, item]) => `${this.show(key)}: ${this.show(item)}`).join(', ')}}`;
-    const parts: string[] = [];
-    for (let list: List = value; list.kind === 'cons'; list = list.tail) parts.push(this.show(list.head));
-    return `[${parts.join(', ')}]`;
-  }
-
   private unbound(token: Token, slot: number): UsagiError {
     return new UsagiError(`'${token.text}'... 처음 보는 변수래! 글자 수가 ${slot}인 변수는 정의되지 않았어`, token);
   }
 
   private *import(name: Value, at: Token): Task<Value> {
-    if (typeof name === 'bigint') return (yield this.standard(name, at)) as Value;
-    if (!this.isAtom(name)) throw new UsagiError(`'${at.text}'에는 모듈 이름인 아톰이나 표준 모듈 번호가 와야 하는데 ${this.kind(name)} 왔네!`, at);
-    const done = this.modules.get(name.index);
+    if (typeof name === 'bigint') return (yield name < 0n ? this.host(name, at) : this.standard(name, at)) as Value;
+    if (!this.isAtom(name)) throw new UsagiError(`'${at.text}'에는 모듈 이름인 아톰이나 모듈 번호가 와야 하는데 ${this.kind(name)} 왔네!`, at);
+    const key = `atom:${name.index}`;
+    const label = this.words.atomName(name.index);
+    const done = this.modules.get(key);
     if (done !== undefined) return done;
-    const start = this.loading.indexOf(name.index);
-    if (start >= 0) {
-      const chain = [...this.loading.slice(start), name.index].map((index) => this.words.atomName(index)).join(' → ');
-      throw new UsagiError(`모듈을 불러오는 순서가 돌고 있대! ${chain} 말이야!`, at);
-    }
-    const file = `${this.words.atomName(name.index)}.yaha`;
+    this.circular(key, label, at);
+    const file = `${label}.yaha`;
     const source = this.io.load?.(file) ?? null;
     if (source === null) throw new UsagiError(`'${file}' 파일이 없대! ${this.io.missing ?? '실행한 파일과 같은 폴더에 두면 돼'}`, at);
-    return (yield this.module(name.index, file, source, at)) as Value;
+    return (yield this.module(key, label, file, source, at)) as Value;
   }
 
   private *standard(number: bigint, at: Token): Task<Value> {
     const module = number >= 1n && number <= BigInt(STANDARD.length) ? STANDARD[Number(number) - 1] : undefined;
     if (!module) throw new UsagiError(`${number}번 표준 모듈은 없대! 1번부터 ${STANDARD.length}번까지 골라 쓰면 돼`, at);
-    const key = -Number(number);
+    const key = `std:${number}`;
     const done = this.modules.get(key);
     if (done !== undefined) return done;
-    return (yield this.module(key, module.file, module.source, at)) as Value;
+    this.circular(key, module.file, at);
+    return (yield this.module(key, module.file, module.file, module.source, at)) as Value;
   }
 
-  private *module(key: number, file: string, source: string, at: Token): Task<Value> {
-    this.loading.push(key);
+  private *host(number: bigint, at: Token): Task<Value> {
+    const hosts = this.io.hosts ?? [];
+    const module = hostAt(number, hosts);
+    if (!module) throw new UsagiError(missingHost(number, hosts.length), at);
+    const key = `host:${-number}`;
+    const done = this.modules.get(key);
+    if (done !== undefined) return done;
+    this.circular(key, module.file, at);
+    return (yield this.module(key, module.file, module.file, module.source, at)) as Value;
+  }
+
+  private circular(key: string, label: string, at: Token): void {
+    const start = this.loading.findIndex((entry) => entry.key === key);
+    if (start < 0) return;
+    const chain = [...this.loading.slice(start).map((entry) => entry.label), label].join(' → ');
+    throw new UsagiError(`모듈을 불러오는 순서가 돌고 있대! ${chain} 말이야!`, at);
+  }
+
+  private *module(key: string, label: string, file: string, source: string, at: Token): Task<Value> {
+    this.loading.push({ key, label });
     if (this.depth === this.frames.length) this.frames.length *= 2;
     this.frames[this.depth++] = at;
     if (this.tracer) this.tracer.enter(file, null, at);

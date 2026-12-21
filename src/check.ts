@@ -4,12 +4,12 @@ import type { Token } from './lexer.ts';
 import type { Keyword, Words } from './words.ts';
 import { UsagiError, warning } from './error.ts';
 import type { Pos } from './error.ts';
-import { COMPARISONS, OPERATORS, PRINTS, VALUES, pattern } from './interpreter.ts';
-import type { Cursor, Shape } from './interpreter.ts';
+import { COMPARISONS, OPERATORS, PRINTS, VALUES, hostAt, missingHost, pattern } from './interpreter.ts';
+import type { Cursor, HostModule, Shape } from './interpreter.ts';
 import { STANDARD } from './std.ts';
 
 export type Problem = { kind: 'error' | 'warn'; message: string; pos: Pos };
-export type CheckOptions = { file?: string; load?(file: string): string | null; locate?(file: string): string; missing?: string };
+export type CheckOptions = { file?: string; load?(file: string): string | null; locate?(file: string): string; missing?: string; hosts?: HostModule[] };
 
 type Abs =
   | { kind: 'int' | 'atom' | 'dict' | 'any' }
@@ -534,7 +534,7 @@ class Checker {
     if (need === 'dict' && abs.kind !== 'dict') return fail(`'${at.text}'에는 딕셔너리가 와야 하는데 ${shown} 왔네!`);
     if (need === 'key' && abs.kind === 'fn') return fail(`'${at.text}'... 함수는 딕셔너리 키가 될 수 없대! 키로는 정수, 아톰, 리스트, 딕셔너리를 쓰면 돼`);
     if (need === 'module' && abs.kind !== 'atom' && abs.kind !== 'int') {
-      return fail(`'${at.text}'에는 모듈 이름인 아톰이나 표준 모듈 번호가 와야 하는데 ${shown} 왔네!`);
+      return fail(`'${at.text}'에는 모듈 이름인 아톰이나 모듈 번호가 와야 하는데 ${shown} 왔네!`);
     }
     if (need === 'fn' || need === 'fn1' || need === 'fn2') {
       if (abs.kind !== 'fn') return fail(`'${at.text}'에는 함수가 와야 하는데 ${shown} 왔네!`);
@@ -599,6 +599,7 @@ class Checker {
   private import(at: Token, target: Node | undefined): Abs {
     if (target?.kind !== 'token') return ANY;
     const word = target.word;
+    if (word.kind === 'number' && word.value < 0n) return this.host(at, word.value);
     if (word.kind === 'number') {
       const module = word.value >= 1n && word.value <= BigInt(STANDARD.length) ? STANDARD[Number(word.value) - 1] : undefined;
       if (!module) {
@@ -625,6 +626,23 @@ class Checker {
     }
     const value = this.file(source, this.options.locate?.(file) ?? file);
     this.modules.set(file, value);
+    return value;
+  }
+
+  private host(at: Token, number: bigint): Abs {
+    const hosts = this.options.hosts;
+    if (!hosts) return ANY;
+    const module = hostAt(number, hosts);
+    if (!module) {
+      this.error(missingHost(number, hosts.length), at);
+      return ANY;
+    }
+    const key = `host:${-number}`;
+    const known = this.modules.get(key);
+    if (known) return known;
+    this.modules.set(key, ANY);
+    const value = new Checker(this.words, { hosts }).file(module.source, module.file);
+    this.modules.set(key, value);
     return value;
   }
 

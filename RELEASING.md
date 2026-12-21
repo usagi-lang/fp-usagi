@@ -19,8 +19,9 @@
 | 예제 | [examples/](examples), [web/src/examples.ts](web/src/examples.ts), README의 예제 표 | 모든 예제가 오류 없이 돌고, 세 곳에 다 있는지 봅니다. 여러 파일로 된 예제는 `main.yaha`가 있는 폴더 하나로 둡니다 |
 | 검사 | [src/check.ts](src/check.ts)의 `NEEDS` 표와 키워드 처리 | 예제 · 문서 · 표준 모듈의 코드에서 문제를 찾지 않는지 봅니다 |
 | 표준 모듈 | [src/std.ts](src/std.ts)의 코드와 함수 설명 | 정리된 모양인지, 검사에서 문제가 없는지 봅니다 |
+| 임베딩 | [src/embed.ts](src/embed.ts)의 공개 API, README의 임베딩 절. 호스트가 쓰는 함수를 바꾸면 CHANGELOG의 **변경**에 적습니다 | API와 호스트 모듈이 도는지, 그 API로 프레임 루프와 요청 처리 호스트를 만들 수 있는지 봅니다 |
 | 단계 실행 | [src/trace.ts](src/trace.ts), `interpreter.ts`의 `tracer` 호출. 새 문이나 분기를 만들면 그 자리에서도 단계를 남깁니다 | 모든 예제를 기록해도 출력이 같고 끝까지 가는지 봅니다 |
-| 테스트 | [test/usagi.test.ts](test/usagi.test.ts), 검사는 [test/check.test.ts](test/check.test.ts), 단계 실행은 [test/trace.test.ts](test/trace.test.ts), 튜토리얼은 [test/tutorial.test.ts](test/tutorial.test.ts) | |
+| 테스트 | [test/usagi.test.ts](test/usagi.test.ts), 검사는 [test/check.test.ts](test/check.test.ts), 단계 실행은 [test/trace.test.ts](test/trace.test.ts), 임베딩은 [test/embed.test.ts](test/embed.test.ts), 튜토리얼은 [test/tutorial.test.ts](test/tutorial.test.ts) | |
 | 바뀐 점 | [CHANGELOG.md](CHANGELOG.md)의 `## 다음 버전` | |
 
 입력이 있어야 도는 코드는 README에서 결과 줄을 ``입력 `3 4\n` → `7` ``처럼 쓰고, 레슨에서는 `input`에 입력을 적습니다. 테스트가 그 입력을 넣고 결과를 확인합니다.
