@@ -20,7 +20,39 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm typecheck
+      - run: pnpm pack:check
       - run: node scripts/release-notes.ts "$GITHUB_REF_NAME" > notes.md
       - run: gh release create "$GITHUB_REF_NAME" --title "우사기랭 $GITHUB_REF_NAME" --notes-file notes.md --verify-tag
         env:
           GH_TOKEN: ${{ github.token }}
+
+  npm:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - run: pnpm install --frozen-lockfile
+      - name: npm 11.5.1 이상
+        run: |
+          node -e "const [a, b, c] = process.argv[1].split('.').map(Number); process.exit(a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1))) ? 0 : 1)" "$(npm --version)" || npm install -g npm@11
+          npm --version
+      - name: 이미 올라간 버전인지 확인
+        id: published
+        run: |
+          if npm view "usagi-lang@${GITHUB_REF_NAME#v}" version > /dev/null 2>&1; then
+            echo "done=true" >> "$GITHUB_OUTPUT"
+            echo "usagi-lang@${GITHUB_REF_NAME#v}은 이미 npm에 있어서 배포를 건너뜁니다."
+          else
+            echo "done=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.published.outputs.done == 'false'
+        run: npm publish

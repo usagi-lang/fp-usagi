@@ -6,6 +6,21 @@
 
 ## 다음 버전
 
+## [0.15.1] - 2026-12-21
+
+우사기랭을 npm 패키지 [`usagi-lang`](https://www.npmjs.com/package/usagi-lang)으로 설치할 수 있습니다. 문법과 실행 결과는 그대로입니다.
+
+### 추가
+
+- **npm 패키지.** `npm install -g usagi-lang`으로 `ura` 명령을 설치하고, `npx usagi-lang 파일.yaha`로 설치 없이 실행합니다. 다른 프로그램 안에서 쓸 때는 `npm install usagi-lang`으로 받아서 `import { Session } from 'usagi-lang'`처럼 임베딩 API를 가져옵니다. 타입 선언도 함께 들어 있습니다.
+- `pnpm build`가 `src/`를 JS와 타입 선언으로 빌드해 `lib/`에 둡니다. `pnpm pack:check`는 npm 패키지를 만들어 빈 프로젝트에 설치하고 `ura` 명령, `import`, 타입 선언을 확인합니다.
+- 태그를 올리면 릴리스 워크플로가 GitHub 릴리스를 만든 다음 npm에도 올립니다. 토큰 없이 trusted publishing으로 올리고 출처 증명이 붙습니다.
+- README의 임베딩 절에 끝나지 않는 코드를 워커에서 돌리다 멈추는 방법과, 패키지를 쓸 수 있는 환경(Node · Deno · 브라우저)을 적었습니다.
+
+### 변경
+
+- `package.json`의 `bin`과 `exports`가 빌드한 `lib/`을 가리킵니다. 저장소에서 `pnpm link --global`로 `ura`를 쓰고 있었다면 먼저 `pnpm build`를 실행합니다. `node src/cli.ts`는 그대로 빌드 없이 돕니다.
+
 ## [0.15.0] - 2026-12-21
 
 우사기랭을 다른 프로그램 안에 넣어 쓸 수 있게 됐습니다. JS 프로그램(호스트)이 우사기랭 코드를 실행하고, 코드가 반환한 함수를 원할 때 불러서 값을 주고받습니다. 언어는 계산만 하고, 화면 · 시간 · 네트워크처럼 바깥과 닿는 일은 호스트가 맡습니다. 이 위에 다음 버전부터 게임 같은 라이브러리를 올립니다. 자세한 내용은 README의 [임베딩](README.md#임베딩)에 있습니다.
@@ -630,6 +645,7 @@
 - 꼬리 호출 최적화, 크기 제한 없는 정수
 - `ura` 명령(파일 실행, 대화형 모드, 숫자·글 인코더)과 웹 플레이그라운드
 
+[0.15.1]: https://github.com/usagi-lang/fp-usagi/releases/tag/v0.15.1
 [0.15.0]: https://github.com/usagi-lang/fp-usagi/releases/tag/v0.15.0
 [0.14.3]: https://github.com/usagi-lang/fp-usagi/releases/tag/v0.14.3
 [0.14.2]: https://github.com/usagi-lang/fp-usagi/releases/tag/v0.14.2

@@ -129,7 +129,7 @@ function read(path: string): string | null {
 }
 
 function thread(interactive: boolean): Worker {
-  const worker = new Worker(new URL('./thread.ts', import.meta.url), {
+  const worker = new Worker(new URL(`./thread${extname(new URL(import.meta.url).pathname)}`, import.meta.url), {
     workerData: { interactive, tty: Boolean(process.stdout.isTTY) } satisfies Options,
     resourceLimits: { stackSizeMb: STACK_MB },
   });
