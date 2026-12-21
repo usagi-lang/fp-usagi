@@ -117,6 +117,7 @@ function inspect(): void {
     file: active === 0 ? undefined : file.name,
     load: (name) => files.find((other) => other.name === name)?.source ?? null,
     missing: page.missing,
+    hosts: [],
   });
   problems = found.filter((problem) => fileOf(problem.pos) === file.name);
   const errors = problems.filter((problem) => problem.kind === 'error').length;

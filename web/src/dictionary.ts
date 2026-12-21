@@ -18,7 +18,7 @@ export const DICTIONARY: Entry[] = [
   { word: '야푸푸', meaning: '한 줄 읽기 ([줄], 입력이 끝나면 우이)', snippet: '야푸푸' },
   { word: '야푸푸푸', meaning: '남은 줄 전체 읽기 (줄 리스트)', snippet: '야푸푸푸' },
   { word: '야푸푸푸푸', meaning: '명령줄 인자 (문자열 리스트)', snippet: '야푸푸푸푸' },
-  { word: '야푸푸푸푸푸', meaning: '모듈 불러오기 (아톰이면 그 이름의 .yaha 파일, 정수면 표준 모듈)', snippet: '야푸푸푸푸푸 ' },
+  { word: '야푸푸푸푸푸', meaning: '모듈 불러오기 (아톰이면 그 이름의 .yaha 파일, 양수면 표준 모듈, 음수면 호스트 모듈)', snippet: '야푸푸푸푸푸 ' },
   { word: '야푸야하', meaning: '문자열을 정수로 ([정수], 아니면 우이)', snippet: '야푸야하 ' },
   { word: '푸릿', meaning: '더하기', snippet: '푸릿 ' },
   { word: '푸리릿', meaning: '빼기', snippet: '푸리릿 ' },

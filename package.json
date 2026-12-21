@@ -1,10 +1,14 @@
 {
   "name": "usagi-lang",
-  "version": "0.14.3",
+  "version": "0.15.0",
   "description": "우사기 말로 쓰는 함수형 난해한 프로그래밍 언어",
   "type": "module",
   "bin": {
     "ura": "./src/cli.ts"
+  },
+  "exports": {
+    ".": "./src/embed.ts",
+    "./package.json": "./package.json"
   },
   "scripts": {
     "start": "node src/cli.ts",
