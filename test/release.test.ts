@@ -93,6 +93,31 @@ describe('버전과 바뀐 점', () => {
   });
 });
 
+describe('npm 패키지', () => {
+  const source = (built: string) => built.replace(/^\.\/lib\/(.+)\.(?:d\.ts|js)$/, 'src/$1.ts');
+
+  test('bin과 exports가 빌드할 소스 파일과 짝이 맞는다', () => {
+    const exported = pkg.exports['.'];
+    for (const built of [pkg.bin.ura, exported.default, exported.types]) {
+      assert.match(built, /^\.\/lib\//, built);
+      assert.ok(existsSync(new URL(`../${source(built)}`, import.meta.url)), `${built}에 맞는 ${source(built)}가 필요합니다`);
+    }
+    assert.equal(source(pkg.bin.ura), 'src/cli.ts');
+    assert.equal(source(exported.default), 'src/embed.ts');
+    assert.equal(source(exported.types), 'src/embed.ts');
+  });
+
+  test('패키지에는 빌드 결과와 문서만 들어간다', () => {
+    assert.deepEqual(pkg.files, ['lib', 'README.md', 'LICENSE', 'CHANGELOG.md']);
+    assert.equal(pkg.scripts.prepack, 'npm run build');
+    assert.ok(read('.gitignore').split('\n').includes('lib/'));
+  });
+
+  test('CLI는 자기 확장자에 맞는 워커 파일을 띄운다', () => {
+    assert.ok(!/['"`]\.\/[\w-]+\.ts['"`]/.test(read('src/cli.ts').replace(/^import .*$/gm, '')), 'src/cli.ts가 .ts 파일 이름을 직접 적으면 빌드한 패키지에서 깨집니다');
+  });
+});
+
 describe('문서', () => {
   test('모든 키워드가 플레이그라운드 사전에 있다', () => {
     const dictionary = new Set(DICTIONARY.flatMap((entry) => [...words(entry.word)]));

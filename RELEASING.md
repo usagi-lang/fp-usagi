@@ -20,6 +20,7 @@
 | 검사 | [src/check.ts](src/check.ts)의 `NEEDS` 표와 키워드 처리 | 예제 · 문서 · 표준 모듈의 코드에서 문제를 찾지 않는지 봅니다 |
 | 표준 모듈 | [src/std.ts](src/std.ts)의 코드와 함수 설명 | 정리된 모양인지, 검사에서 문제가 없는지 봅니다 |
 | 임베딩 | [src/embed.ts](src/embed.ts)의 공개 API, README의 임베딩 절. 호스트가 쓰는 함수를 바꾸면 CHANGELOG의 **변경**에 적습니다 | API와 호스트 모듈이 도는지, 그 API로 프레임 루프와 요청 처리 호스트를 만들 수 있는지 봅니다 |
+| npm 패키지 | [package.json](package.json)의 `bin` · `exports` · `files`, [tsconfig.build.json](tsconfig.build.json). `src/`의 코드가 다른 소스 파일을 `.ts` 이름으로 직접 가리키면 빌드한 패키지에서 깨집니다 | `bin`과 `exports`가 소스와 짝이 맞는지 보고, `pnpm pack:check`가 패키지 파일 목록과 설치 후 동작을 봅니다 |
 | 단계 실행 | [src/trace.ts](src/trace.ts), `interpreter.ts`의 `tracer` 호출. 새 문이나 분기를 만들면 그 자리에서도 단계를 남깁니다 | 모든 예제를 기록해도 출력이 같고 끝까지 가는지 봅니다 |
 | 테스트 | [test/usagi.test.ts](test/usagi.test.ts), 검사는 [test/check.test.ts](test/check.test.ts), 단계 실행은 [test/trace.test.ts](test/trace.test.ts), 임베딩은 [test/embed.test.ts](test/embed.test.ts), 튜토리얼은 [test/tutorial.test.ts](test/tutorial.test.ts) | |
 | 바뀐 점 | [CHANGELOG.md](CHANGELOG.md)의 `## 다음 버전` | |
@@ -54,10 +55,10 @@ pnpm bench
 pnpm release:notes
 ```
 
-5. 테스트와 타입 검사를 돌립니다.
+5. 테스트와 타입 검사를 돌리고, npm 패키지가 제대로 설치되는지 봅니다.
 
 ```bash
-pnpm test && pnpm typecheck
+pnpm test && pnpm typecheck && pnpm pack:check
 ```
 
 ## 4. 내보내기
@@ -73,7 +74,18 @@ git push origin main v0.3.0
 ```
 
 - `main`에 올라가면 [pages.yml](.github/workflows/pages.yml)이 플레이그라운드를 다시 배포합니다.
-- 태그가 올라가면 [release.yml](.github/workflows/release.yml)이 테스트를 돌리고, CHANGELOG의 해당 버전 내용으로 GitHub 릴리스를 만듭니다. 태그와 `package.json` 버전이 다르면 멈춥니다.
+- 태그가 올라가면 [release.yml](.github/workflows/release.yml)이 테스트와 `pnpm pack:check`를 돌리고, CHANGELOG의 해당 버전 내용으로 GitHub 릴리스를 만듭니다. 태그와 `package.json` 버전이 다르면 멈춥니다.
+- GitHub 릴리스가 만들어지면 같은 워크플로의 `npm` job이 npm에 `usagi-lang`을 올립니다. 토큰 없이 npm의 trusted publishing(OIDC)으로 올리고, 출처 증명(provenance)이 자동으로 붙습니다. npm에 이미 있는 버전이면 건너뜁니다.
+
+## npm 배포 설정
+
+npm의 trusted publishing은 npm에 이미 있는 패키지에만 설정할 수 있습니다. 그래서 첫 버전(0.15.1)은 패키지 주인이 직접 올리고, 그다음에 npmjs.com에서 한 번 설정합니다.
+
+1. 올릴 버전의 커밋을 새로 클론하고 `pnpm install --frozen-lockfile`을 실행합니다.
+2. 그 폴더에서 `npm login`을 하고 `npm publish`를 실행합니다. `prepack`이 `lib/`을 빌드해서 함께 올립니다.
+3. npmjs.com의 `usagi-lang` 패키지 설정에서 Trusted Publisher로 GitHub Actions를 고르고, 저장소 `usagi-lang/fp-usagi`와 워크플로 파일 `release.yml`을 적습니다.
+
+trusted publisher 설정은 만든 뒤 2일 안에 첫 배포가 성공하지 않으면 만료됩니다. 만료되면 지우고 다시 만듭니다. 워크플로의 npm CLI는 11.5.1 이상이어야 해서, `npm` job이 버전을 확인하고 낮으면 올립니다.
 
 ## 미리보기 그림 바꾸기
 

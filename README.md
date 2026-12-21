@@ -12,6 +12,7 @@
 ![paradigm: functional](https://img.shields.io/badge/paradigm-functional-8A2BE2)
 ![runtime deps: 0](https://img.shields.io/badge/runtime%20deps-0-brightgreen)
 ![license: MIT](https://img.shields.io/badge/license-MIT-blue)
+[![npm](https://img.shields.io/npm/v/usagi-lang)](https://www.npmjs.com/package/usagi-lang)
 [![Pages](https://github.com/usagi-lang/fp-usagi/actions/workflows/pages.yml/badge.svg)](https://github.com/usagi-lang/fp-usagi/actions/workflows/pages.yml)
 
 **[▶ 튜토리얼로 하나씩 배우기](https://usagi-lang.github.io/fp-usagi/tutorial/)** · **[플레이그라운드에서 바로 실행해 보기](https://usagi-lang.github.io/fp-usagi/)** · **[문법 찾아보기](https://usagi-lang.github.io/fp-usagi/docs/)**
@@ -55,14 +56,24 @@
 - **오류가 난 길을 보여 줍니다.** 함수 안에서 오류가 나면 그 함수를 부른 자리를 바깥쪽까지 차례로 알려 줍니다. 식 앞에 `미야하`를 붙이면 그 값을 위치와 함께 보여 주고, 값은 그대로 넘깁니다.
 - **한 단계씩 따라갑니다.** 플레이그라운드의 단계 실행은 프로그램을 끝까지 기록해 두고, 앞뒤로 오가며 그 순간의 변수와 호출 스택을 보여 줍니다.
 - **임의 정밀도 정수.** 20!도 10⁴⁰도 정확하게 계산합니다.
-- **런타임 의존성 0.** Node만 있으면 빌드 없이 바로 실행됩니다.
+- **런타임 의존성 0.** npm 패키지 `usagi-lang`은 의존하는 패키지가 없습니다. 저장소에서는 Node만 있으면 빌드 없이 바로 실행됩니다.
 - **브라우저 튜토리얼.** 레슨 47개를 하나씩 고쳐 보면서 배웁니다. 레슨마다 새 개념은 하나씩 나오고, 막히면 힌트를 한 단계씩 볼 수 있습니다. 실행하면 통과했는지 바로 알려 줍니다.
 - **문법 페이지.** 문법을 예제 30개와 전체 키워드 표로 정리했습니다. 예제는 플레이그라운드에서 바로 열 수 있습니다.
 - **브라우저 플레이그라운드.** 설치 없이 웹에서 코드를 편집하고, 실행하고, 링크로 공유합니다.
 
 ## 빠른 시작
 
-Node.js 24 이상이 필요합니다. 저장소의 `.nvmrc`에 버전이 지정되어 있어서 `nvm use`로 맞출 수 있습니다.
+Node.js 24 이상이 필요합니다. npm으로 설치하면 `ura` 명령이 생깁니다.
+
+```bash
+npm install -g usagi-lang
+```
+
+```bash
+ura hello.yaha
+```
+
+설치하지 않고 한 번만 실행하려면 `npx usagi-lang hello.yaha`를 씁니다. 아래 예제는 저장소를 받아서 빌드 없이 바로 실행하는 방법입니다. `ura` 대신 `node src/cli.ts`를 씁니다. 저장소의 `.nvmrc`에 Node 버전이 지정되어 있어서 `nvm use`로 맞출 수 있습니다.
 
 ```bash
 node src/cli.ts examples/fibonacci.yaha
@@ -92,7 +103,7 @@ printf '야하 우라 야하\n푸루루 야하 우라\n' | node src/cli.ts examp
 node src/cli.ts
 ```
 
-`pnpm link --global`을 실행해 두면 어디서든 `ura 파일.yaha`로 실행할 수 있습니다.
+저장소에서 고친 코드를 `ura`로 쓰고 싶다면 `pnpm build`로 `lib/`에 빌드한 다음 `pnpm link --global`을 실행합니다. 코드를 다시 고치면 `pnpm build`를 다시 실행합니다.
 
 ## 튜토리얼
 
@@ -1055,7 +1066,11 @@ node src/cli.ts check main.yaha
 
 ## 임베딩
 
-우사기랭은 다른 프로그램 안에 넣어서 쓸 수도 있습니다. 우사기랭을 불러 쓰는 JS 프로그램을 **호스트**라고 부릅니다. 언어는 계산만 하고, 화면 · 시간 · 네트워크처럼 바깥과 닿는 일은 호스트가 맡습니다. 호스트가 우사기랭 함수를 부르고, 반환값을 받아서 처리합니다. 호스트는 [src/embed.ts](src/embed.ts) 하나만 가져다 씁니다.
+우사기랭은 다른 프로그램 안에 넣어서 쓸 수도 있습니다. 우사기랭을 불러 쓰는 JS 프로그램을 **호스트**라고 부릅니다. 언어는 계산만 하고, 화면 · 시간 · 네트워크처럼 바깥과 닿는 일은 호스트가 맡습니다. 호스트가 우사기랭 함수를 부르고, 반환값을 받아서 처리합니다. 호스트는 npm 패키지 `usagi-lang`을 가져다 씁니다. 타입 선언도 함께 들어 있습니다. 저장소 안에서는 같은 내용인 [src/embed.ts](src/embed.ts)를 가져다 씁니다.
+
+```bash
+npm install usagi-lang
+```
 
 아래는 상태를 받아 다음 상태를 돌려주는 함수 두 개를 반환하는 우사기랭 파일과, 그 함수를 차례로 부르는 호스트입니다.
 
@@ -1077,8 +1092,8 @@ node src/cli.ts check main.yaha
 
 ```ts
 import { readFileSync } from 'node:fs';
-import { Session, fromValue, show, toValue } from './src/embed.ts';
-import type { Func } from './src/embed.ts';
+import { Session, fromValue, show, toValue } from 'usagi-lang';
+import type { Func } from 'usagi-lang';
 
 const session = new Session({ write: (text) => process.stdout.write(text), read: () => -1 });
 const [start, step] = fromValue(session.run(readFileSync('counter.yaha', 'utf8'), 'counter.yaha')) as Func[];
@@ -1119,6 +1134,45 @@ console.log(show(state));
 **호스트 모듈.** 호스트는 `io.hosts`에 `{ name, file, source }` 목록을 넘겨 우사기랭 코드에 모듈을 넣어 줄 수 있습니다. 목록의 첫 번째가 `야푸푸푸푸푸 이야하!`(-1번), 두 번째가 `이야하!!`(-2번)입니다. 호스트 모듈도 우사기랭으로 쓰고, 표준 모듈처럼 처음 한 번만 실행하며, 오류 위치에는 `file`이 붙습니다. 호스트 모듈이 바깥 기능을 직접 부르지 않으므로 언어는 순수한 채로 남습니다. 없는 번호를 쓰면 오류이고, `ura`와 플레이그라운드처럼 호스트 모듈이 없는 실행 환경에서 불러와도 오류입니다.
 
 `check`에 `hosts`를 주지 않으면 호스트 모듈을 모르는 값으로 두고 넘어가고, `hosts: []`를 주면 호스트 모듈이 없는 실행 환경으로 보고 실행할 때와 같은 오류를 알립니다. 플레이그라운드의 실시간 검사가 `hosts: []`를 씁니다.
+
+**끝나지 않는 코드.** `run`과 `invoke`는 동기로 돌고 실행 시간 제한이 없습니다. 끝나지 않는 코드를 넘기면 그 스레드가 멈추므로, 남이 쓴 코드를 돌릴 때는 Node의 `worker_threads`나 브라우저의 Web Worker 안에서 실행하고 시간이 지나면 `terminate`합니다. 플레이그라운드도 같은 방법으로 5초가 지나면 멈춥니다. 아래는 Node에서 쓰는 예입니다. 우사기랭 오류는 워커의 `error`로 그대로 넘어옵니다.
+
+`guard.js`
+
+```js
+import { Worker } from 'node:worker_threads';
+
+export function runWithLimit(source, ms) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./job.js', import.meta.url), { workerData: source });
+    const timer = setTimeout(() => {
+      worker.terminate();
+      reject(new Error(`${ms}ms 안에 끝나지 않았습니다.`));
+    }, ms);
+    worker.on('message', (output) => {
+      clearTimeout(timer);
+      resolve(output);
+    });
+    worker.on('error', (err) => {
+      clearTimeout(timer);
+      reject(err);
+    });
+  });
+}
+```
+
+`job.js`
+
+```js
+import { parentPort, workerData } from 'node:worker_threads';
+import { Session } from 'usagi-lang';
+
+let output = '';
+new Session({ write: (text) => { output += text; }, read: () => -1 }).run(workerData);
+parentPort.postMessage(output);
+```
+
+**어디서 쓸 수 있나요.** 패키지는 ESM이고 Node 전용 모듈을 쓰지 않으므로 Node(24 이상, `require`도 됩니다), Deno, 브라우저에서 같은 코드로 씁니다. 브라우저에서는 Vite 같은 번들러로 묶거나, 번들러 없이 import map에 `"usagi-lang": "./node_modules/usagi-lang/lib/embed.js"`를 적어도 됩니다. `ura` 명령만 Node가 필요합니다.
 
 ## 구조
 
@@ -1173,6 +1227,7 @@ usagi-lang/
 │       └── docs.css     문법 페이지 화면
 ├── scripts/
 │   ├── release-notes.ts CHANGELOG에서 릴리스 노트 뽑기
+│   ├── pack-check.ts    npm 패키지를 만들어 빈 프로젝트에 설치해 보기
 │   └── og-card.html     링크 미리보기 그림의 원본
 ├── examples/            예제 18개 (여러 파일 예제는 폴더)
 ├── test/                언어 테스트, 문서·릴리스 점검
@@ -1192,6 +1247,12 @@ pnpm test
 
 ```bash
 pnpm typecheck
+```
+
+`pnpm build`는 `src/`를 npm 패키지에 들어갈 JS와 타입 선언으로 빌드해서 `lib/`에 둡니다. `pnpm pack:check`는 npm 패키지를 실제로 만들어 빈 프로젝트에 설치한 다음, `ura` 명령과 `import 'usagi-lang'`, 타입 선언이 제대로 되는지 확인합니다.
+
+```bash
+pnpm pack:check
 ```
 
 ## 버전과 바뀐 점

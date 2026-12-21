@@ -1,19 +1,39 @@
 {
   "name": "usagi-lang",
-  "version": "0.15.0",
+  "version": "0.15.1",
   "description": "우사기 말로 쓰는 함수형 난해한 프로그래밍 언어",
+  "keywords": [
+    "esolang",
+    "programming-language",
+    "functional",
+    "interpreter",
+    "usagi",
+    "yaha"
+  ],
   "type": "module",
   "bin": {
-    "ura": "./src/cli.ts"
+    "ura": "./lib/cli.js"
   },
   "exports": {
-    ".": "./src/embed.ts",
+    ".": {
+      "types": "./lib/embed.d.ts",
+      "default": "./lib/embed.js"
+    },
     "./package.json": "./package.json"
   },
+  "files": [
+    "lib",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
   "scripts": {
     "start": "node src/cli.ts",
     "test": "node --test test/*.test.ts",
     "typecheck": "tsc && tsc -p web",
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
+    "pack:check": "node scripts/pack-check.ts",
     "web": "vite",
     "web:build": "vite build",
     "web:preview": "vite preview",
@@ -28,6 +48,9 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/usagi-lang/fp-usagi.git"
+  },
+  "bugs": {
+    "url": "https://github.com/usagi-lang/fp-usagi/issues"
   },
   "packageManager": "pnpm@10.8.0",
   "devDependencies": {
