@@ -1,5 +1,5 @@
 {
-  "name": "usagi-lang",
+  "name": "@usagi-lang/fp-usagi",
   "version": "0.15.1",
   "description": "우사기 말로 쓰는 함수형 난해한 프로그래밍 언어",
   "keywords": [
@@ -51,6 +51,9 @@
   },
   "bugs": {
     "url": "https://github.com/usagi-lang/fp-usagi/issues"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "packageManager": "pnpm@10.8.0",
   "devDependencies": {

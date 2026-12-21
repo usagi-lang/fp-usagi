@@ -48,9 +48,9 @@ jobs:
       - name: 이미 올라간 버전인지 확인
         id: published
         run: |
-          if npm view "usagi-lang@${GITHUB_REF_NAME#v}" version > /dev/null 2>&1; then
+          if npm view "@usagi-lang/fp-usagi@${GITHUB_REF_NAME#v}" version > /dev/null 2>&1; then
             echo "done=true" >> "$GITHUB_OUTPUT"
-            echo "usagi-lang@${GITHUB_REF_NAME#v}은 이미 npm에 있어서 배포를 건너뜁니다."
+            echo "@usagi-lang/fp-usagi@${GITHUB_REF_NAME#v}은 이미 npm에 있어서 배포를 건너뜁니다."
           else
             echo "done=false" >> "$GITHUB_OUTPUT"
           fi

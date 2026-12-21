@@ -8,11 +8,11 @@
 
 ## [0.15.1] - 2026-12-21
 
-우사기랭을 npm 패키지 [`usagi-lang`](https://www.npmjs.com/package/usagi-lang)으로 설치할 수 있습니다. 문법과 실행 결과는 그대로입니다.
+우사기랭을 npm 패키지 [`@usagi-lang/fp-usagi`](https://www.npmjs.com/package/@usagi-lang/fp-usagi)로 설치할 수 있습니다. npm의 `usagi-lang` 조직에 속한 패키지입니다. 문법과 실행 결과는 그대로입니다.
 
 ### 추가
 
-- **npm 패키지.** `npm install -g usagi-lang`으로 `ura` 명령을 설치하고, `npx usagi-lang 파일.yaha`로 설치 없이 실행합니다. 다른 프로그램 안에서 쓸 때는 `npm install usagi-lang`으로 받아서 `import { Session } from 'usagi-lang'`처럼 임베딩 API를 가져옵니다. 타입 선언도 함께 들어 있습니다.
+- **npm 패키지.** `npm install -g @usagi-lang/fp-usagi`로 `ura` 명령을 설치하고, `npx @usagi-lang/fp-usagi 파일.yaha`로 설치 없이 실행합니다. 다른 프로그램 안에서 쓸 때는 `npm install @usagi-lang/fp-usagi`로 받아서 `import { Session } from '@usagi-lang/fp-usagi'`처럼 임베딩 API를 가져옵니다. 타입 선언도 함께 들어 있습니다.
 - `pnpm build`가 `src/`를 JS와 타입 선언으로 빌드해 `lib/`에 둡니다. `pnpm pack:check`는 npm 패키지를 만들어 빈 프로젝트에 설치하고 `ura` 명령, `import`, 타입 선언을 확인합니다.
 - 태그를 올리면 릴리스 워크플로가 GitHub 릴리스를 만든 다음 npm에도 올립니다. 토큰 없이 trusted publishing으로 올리고 출처 증명이 붙습니다.
 - README의 임베딩 절에 끝나지 않는 코드를 워커에서 돌리다 멈추는 방법과, 패키지를 쓸 수 있는 환경(Node · Deno · 브라우저)을 적었습니다.

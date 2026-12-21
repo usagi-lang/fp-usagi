@@ -12,7 +12,7 @@
 ![paradigm: functional](https://img.shields.io/badge/paradigm-functional-8A2BE2)
 ![runtime deps: 0](https://img.shields.io/badge/runtime%20deps-0-brightgreen)
 ![license: MIT](https://img.shields.io/badge/license-MIT-blue)
-[![npm](https://img.shields.io/npm/v/usagi-lang)](https://www.npmjs.com/package/usagi-lang)
+[![npm](https://img.shields.io/npm/v/@usagi-lang/fp-usagi)](https://www.npmjs.com/package/@usagi-lang/fp-usagi)
 [![Pages](https://github.com/usagi-lang/fp-usagi/actions/workflows/pages.yml/badge.svg)](https://github.com/usagi-lang/fp-usagi/actions/workflows/pages.yml)
 
 **[▶ 튜토리얼로 하나씩 배우기](https://usagi-lang.github.io/fp-usagi/tutorial/)** · **[플레이그라운드에서 바로 실행해 보기](https://usagi-lang.github.io/fp-usagi/)** · **[문법 찾아보기](https://usagi-lang.github.io/fp-usagi/docs/)**
@@ -56,7 +56,7 @@
 - **오류가 난 길을 보여 줍니다.** 함수 안에서 오류가 나면 그 함수를 부른 자리를 바깥쪽까지 차례로 알려 줍니다. 식 앞에 `미야하`를 붙이면 그 값을 위치와 함께 보여 주고, 값은 그대로 넘깁니다.
 - **한 단계씩 따라갑니다.** 플레이그라운드의 단계 실행은 프로그램을 끝까지 기록해 두고, 앞뒤로 오가며 그 순간의 변수와 호출 스택을 보여 줍니다.
 - **임의 정밀도 정수.** 20!도 10⁴⁰도 정확하게 계산합니다.
-- **런타임 의존성 0.** npm 패키지 `usagi-lang`은 의존하는 패키지가 없습니다. 저장소에서는 Node만 있으면 빌드 없이 바로 실행됩니다.
+- **런타임 의존성 0.** npm 패키지 `@usagi-lang/fp-usagi`는 의존하는 패키지가 없습니다. 저장소에서는 Node만 있으면 빌드 없이 바로 실행됩니다.
 - **브라우저 튜토리얼.** 레슨 47개를 하나씩 고쳐 보면서 배웁니다. 레슨마다 새 개념은 하나씩 나오고, 막히면 힌트를 한 단계씩 볼 수 있습니다. 실행하면 통과했는지 바로 알려 줍니다.
 - **문법 페이지.** 문법을 예제 30개와 전체 키워드 표로 정리했습니다. 예제는 플레이그라운드에서 바로 열 수 있습니다.
 - **브라우저 플레이그라운드.** 설치 없이 웹에서 코드를 편집하고, 실행하고, 링크로 공유합니다.
@@ -66,14 +66,14 @@
 Node.js 24 이상이 필요합니다. npm으로 설치하면 `ura` 명령이 생깁니다.
 
 ```bash
-npm install -g usagi-lang
+npm install -g @usagi-lang/fp-usagi
 ```
 
 ```bash
 ura hello.yaha
 ```
 
-설치하지 않고 한 번만 실행하려면 `npx usagi-lang hello.yaha`를 씁니다. 아래 예제는 저장소를 받아서 빌드 없이 바로 실행하는 방법입니다. `ura` 대신 `node src/cli.ts`를 씁니다. 저장소의 `.nvmrc`에 Node 버전이 지정되어 있어서 `nvm use`로 맞출 수 있습니다.
+설치하지 않고 한 번만 실행하려면 `npx @usagi-lang/fp-usagi hello.yaha`를 씁니다. 아래 예제는 저장소를 받아서 빌드 없이 바로 실행하는 방법입니다. `ura` 대신 `node src/cli.ts`를 씁니다. 저장소의 `.nvmrc`에 Node 버전이 지정되어 있어서 `nvm use`로 맞출 수 있습니다.
 
 ```bash
 node src/cli.ts examples/fibonacci.yaha
@@ -1066,10 +1066,10 @@ node src/cli.ts check main.yaha
 
 ## 임베딩
 
-우사기랭은 다른 프로그램 안에 넣어서 쓸 수도 있습니다. 우사기랭을 불러 쓰는 JS 프로그램을 **호스트**라고 부릅니다. 언어는 계산만 하고, 화면 · 시간 · 네트워크처럼 바깥과 닿는 일은 호스트가 맡습니다. 호스트가 우사기랭 함수를 부르고, 반환값을 받아서 처리합니다. 호스트는 npm 패키지 `usagi-lang`을 가져다 씁니다. 타입 선언도 함께 들어 있습니다. 저장소 안에서는 같은 내용인 [src/embed.ts](src/embed.ts)를 가져다 씁니다.
+우사기랭은 다른 프로그램 안에 넣어서 쓸 수도 있습니다. 우사기랭을 불러 쓰는 JS 프로그램을 **호스트**라고 부릅니다. 언어는 계산만 하고, 화면 · 시간 · 네트워크처럼 바깥과 닿는 일은 호스트가 맡습니다. 호스트가 우사기랭 함수를 부르고, 반환값을 받아서 처리합니다. 호스트는 npm 패키지 `@usagi-lang/fp-usagi`를 가져다 씁니다. 타입 선언도 함께 들어 있습니다. 저장소 안에서는 같은 내용인 [src/embed.ts](src/embed.ts)를 가져다 씁니다.
 
 ```bash
-npm install usagi-lang
+npm install @usagi-lang/fp-usagi
 ```
 
 아래는 상태를 받아 다음 상태를 돌려주는 함수 두 개를 반환하는 우사기랭 파일과, 그 함수를 차례로 부르는 호스트입니다.
@@ -1092,8 +1092,8 @@ npm install usagi-lang
 
 ```ts
 import { readFileSync } from 'node:fs';
-import { Session, fromValue, show, toValue } from 'usagi-lang';
-import type { Func } from 'usagi-lang';
+import { Session, fromValue, show, toValue } from '@usagi-lang/fp-usagi';
+import type { Func } from '@usagi-lang/fp-usagi';
 
 const session = new Session({ write: (text) => process.stdout.write(text), read: () => -1 });
 const [start, step] = fromValue(session.run(readFileSync('counter.yaha', 'utf8'), 'counter.yaha')) as Func[];
@@ -1165,14 +1165,14 @@ export function runWithLimit(source, ms) {
 
 ```js
 import { parentPort, workerData } from 'node:worker_threads';
-import { Session } from 'usagi-lang';
+import { Session } from '@usagi-lang/fp-usagi';
 
 let output = '';
 new Session({ write: (text) => { output += text; }, read: () => -1 }).run(workerData);
 parentPort.postMessage(output);
 ```
 
-**어디서 쓸 수 있나요.** 패키지는 ESM이고 Node 전용 모듈을 쓰지 않으므로 Node(24 이상, `require`도 됩니다), Deno, 브라우저에서 같은 코드로 씁니다. 브라우저에서는 Vite 같은 번들러로 묶거나, 번들러 없이 import map에 `"usagi-lang": "./node_modules/usagi-lang/lib/embed.js"`를 적어도 됩니다. `ura` 명령만 Node가 필요합니다.
+**어디서 쓸 수 있나요.** 패키지는 ESM이고 Node 전용 모듈을 쓰지 않으므로 Node(24 이상, `require`도 됩니다), Deno, 브라우저에서 같은 코드로 씁니다. 브라우저에서는 Vite 같은 번들러로 묶거나, 번들러 없이 import map에 `"@usagi-lang/fp-usagi": "./node_modules/@usagi-lang/fp-usagi/lib/embed.js"`를 적어도 됩니다. `ura` 명령만 Node가 필요합니다.
 
 ## 구조
 
@@ -1249,7 +1249,7 @@ pnpm test
 pnpm typecheck
 ```
 
-`pnpm build`는 `src/`를 npm 패키지에 들어갈 JS와 타입 선언으로 빌드해서 `lib/`에 둡니다. `pnpm pack:check`는 npm 패키지를 실제로 만들어 빈 프로젝트에 설치한 다음, `ura` 명령과 `import 'usagi-lang'`, 타입 선언이 제대로 되는지 확인합니다.
+`pnpm build`는 `src/`를 npm 패키지에 들어갈 JS와 타입 선언으로 빌드해서 `lib/`에 둡니다. `pnpm pack:check`는 npm 패키지를 실제로 만들어 빈 프로젝트에 설치한 다음, `ura` 명령과 `import '@usagi-lang/fp-usagi'`, 타입 선언이 제대로 되는지 확인합니다.
 
 ```bash
 pnpm pack:check
