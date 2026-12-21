@@ -108,6 +108,13 @@ describe('npm 패키지', () => {
     assert.equal(source(exported.types), 'src/embed.ts');
   });
 
+  test('usagi-lang 조직의 공개 패키지로 올린다', () => {
+    assert.equal(pkg.name, '@usagi-lang/fp-usagi');
+    assert.equal(pkg.publishConfig.access, 'public');
+    assert.ok(read('.github/workflows/release.yml').includes(`npm view "${pkg.name}@`), 'release.yml이 같은 패키지 이름으로 배포 여부를 확인해야 합니다');
+    assert.ok(readme.includes(`npm install -g ${pkg.name}`), 'README에 설치 명령이 필요합니다');
+  });
+
   test('패키지에는 빌드 결과와 문서만 들어간다', () => {
     assert.deepEqual(pkg.files, ['lib', 'README.md', 'LICENSE', 'CHANGELOG.md']);
     assert.equal(pkg.scripts.prepack, 'npm run build');

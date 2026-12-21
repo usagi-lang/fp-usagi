@@ -50,7 +50,7 @@ try {
   writeFileSync(
     join(app, 'host.js'),
     lines(
-      "import { Session, check, show, toValue } from 'usagi-lang';",
+      `import { Session, check, show, toValue } from '${pkg.name}';`,
       "const source = '우라-야하! 하아! 우 우라\\n푸루야 푸릿 우 우라\\n하아?\\n\\n푸루야 하아\\n';",
       'let text = "";',
       'const session = new Session({ write: (chunk) => { text += chunk; }, read: () => -1 });',
@@ -58,13 +58,13 @@ try {
       'console.log(show(session.invoke(add, [toValue(40), toValue(2)])), check(source).length);',
     ),
   );
-  assert.equal(execFileSync(process.execPath, ['host.js'], { cwd: app, encoding: 'utf8' }), '42 0\n', 'import from usagi-lang');
+  assert.equal(execFileSync(process.execPath, ['host.js'], { cwd: app, encoding: 'utf8' }), '42 0\n', `import from ${pkg.name}`);
 
   writeFileSync(
     join(app, 'types.ts'),
     lines(
-      "import { Session, toValue } from 'usagi-lang';",
-      "import type { Func, Value } from 'usagi-lang';",
+      `import { Session, toValue } from '${pkg.name}';`,
+      `import type { Func, Value } from '${pkg.name}';`,
       'const session = new Session({ write: () => {}, read: () => -1 });',
       "const fn = session.run('푸루야 이 푸릿\\n') as Func;",
       'const result: Value = session.invoke(fn, [toValue(1), toValue(2)]);',
