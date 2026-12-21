@@ -12,7 +12,7 @@
   ],
   "type": "module",
   "bin": {
-    "ura": "./lib/cli.js"
+    "ura": "lib/cli.js"
   },
   "exports": {
     ".": {

@@ -94,12 +94,13 @@ describe('버전과 바뀐 점', () => {
 });
 
 describe('npm 패키지', () => {
-  const source = (built: string) => built.replace(/^\.\/lib\/(.+)\.(?:d\.ts|js)$/, 'src/$1.ts');
+  const source = (built: string) => built.replace(/^(?:\.\/)?lib\/(.+)\.(?:d\.ts|js)$/, 'src/$1.ts');
 
   test('bin과 exports가 빌드할 소스 파일과 짝이 맞는다', () => {
     const exported = pkg.exports['.'];
+    assert.match(pkg.bin.ura, /^lib\//, 'bin 경로는 ./ 없이 적어야 npm publish가 고쳐 쓰지 않습니다');
+    for (const built of [exported.default, exported.types]) assert.match(built, /^\.\/lib\//, built);
     for (const built of [pkg.bin.ura, exported.default, exported.types]) {
-      assert.match(built, /^\.\/lib\//, built);
       assert.ok(existsSync(new URL(`../${source(built)}`, import.meta.url)), `${built}에 맞는 ${source(built)}가 필요합니다`);
     }
     assert.equal(source(pkg.bin.ura), 'src/cli.ts');
