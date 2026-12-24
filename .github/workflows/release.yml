@@ -2,14 +2,45 @@ name: Release
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
-  release:
+  version:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      state: ${{ steps.version.outputs.state }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: 새 버전인지 확인
+        id: version
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          found="$(git ls-remote origin "refs/tags/$tag")"
+          case "${found%%[[:space:]]*}" in
+            '') state=new ;;
+            "$GITHUB_SHA") state=current ;;
+            *) state=old ;;
+          esac
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+          echo "$tag: $state"
+
+  release:
+    needs: version
+    if: needs.version.outputs.state == 'new'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -21,17 +52,20 @@ jobs:
       - run: pnpm test
       - run: pnpm typecheck
       - run: pnpm pack:check
-      - run: node scripts/release-notes.ts "$GITHUB_REF_NAME" > notes.md
-      - run: gh release create "$GITHUB_REF_NAME" --title "우사기랭 $GITHUB_REF_NAME" --notes-file notes.md --verify-tag
+      - run: node scripts/release-notes.ts "$TAG" > notes.md
+      - run: gh release create "$TAG" --target "$GITHUB_SHA" --title "우사기랭 $TAG" --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}
 
   npm:
-    needs: release
+    needs: [version, release]
+    if: ${{ !cancelled() && (needs.release.result == 'success' || (needs.release.result == 'skipped' && needs.version.outputs.state == 'current')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -48,9 +82,9 @@ jobs:
       - name: 이미 올라간 버전인지 확인
         id: published
         run: |
-          if npm view "@usagi-lang/fp-usagi@${GITHUB_REF_NAME#v}" version > /dev/null 2>&1; then
+          if npm view "@usagi-lang/fp-usagi@${TAG#v}" version > /dev/null 2>&1; then
             echo "done=true" >> "$GITHUB_OUTPUT"
-            echo "@usagi-lang/fp-usagi@${GITHUB_REF_NAME#v}은 이미 npm에 있어서 배포를 건너뜁니다."
+            echo "@usagi-lang/fp-usagi@${TAG#v}은 이미 npm에 있어서 배포를 건너뜁니다."
           else
             echo "done=false" >> "$GITHUB_OUTPUT"
           fi

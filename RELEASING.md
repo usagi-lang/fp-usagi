@@ -63,32 +63,31 @@ pnpm test && pnpm typecheck && pnpm pack:check
 
 ## 4. 내보내기
 
-버전을 올린 커밋을 `main`에 올리고 태그를 답니다.
+버전을 올린 PR을 `main`에 머지하면 나머지는 자동으로 됩니다. **머지하는 순간 공개 배포로 이어지고, 한 번 npm에 올라간 버전 번호는 다시 쓸 수 없습니다.**
 
-```bash
-git tag v0.3.0
-```
+- [pages.yml](.github/workflows/pages.yml)이 플레이그라운드를 다시 배포합니다.
+- [release.yml](.github/workflows/release.yml)이 `package.json`의 버전에 맞는 태그가 있는지 봅니다. 태그가 이미 있으면 아무것도 하지 않으므로, 버전을 올리지 않은 PR은 배포하지 않습니다.
+- 새 버전이면 테스트, 타입 검사, `pnpm pack:check`를 돌립니다. 모두 통과하면 태그를 달고, CHANGELOG의 해당 버전 내용으로 GitHub 릴리스를 만듭니다. 하나라도 실패하면 태그를 달지 않고 멈춥니다.
+- 이어서 `npm` job이 npm에 `@usagi-lang/fp-usagi`를 올립니다. 토큰 없이 npm의 trusted publishing(OIDC)으로 올리고, 출처 증명(provenance)이 자동으로 붙습니다. npm에 이미 있는 버전이면 건너뜁니다.
 
-```bash
-git push origin main v0.3.0
-```
-
-- `main`에 올라가면 [pages.yml](.github/workflows/pages.yml)이 플레이그라운드를 다시 배포합니다.
-- 태그가 올라가면 [release.yml](.github/workflows/release.yml)이 테스트와 `pnpm pack:check`를 돌리고, CHANGELOG의 해당 버전 내용으로 GitHub 릴리스를 만듭니다. 태그와 `package.json` 버전이 다르면 멈춥니다.
-- GitHub 릴리스가 만들어지면 같은 워크플로의 `npm` job이 npm에 `@usagi-lang/fp-usagi`를 올립니다. 토큰 없이 npm의 trusted publishing(OIDC)으로 올리고, 출처 증명(provenance)이 자동으로 붙습니다. npm에 이미 있는 버전이면 건너뜁니다.
+`npm` job만 실패했다면 원인을 고친 뒤 GitHub Actions에서 그 실행의 **Re-run failed jobs**를 누릅니다. 태그와 릴리스는 그대로 두고 npm 배포만 다시 합니다.
 
 ## npm 배포 설정
 
 패키지 이름은 `@usagi-lang/fp-usagi`이고, npm의 `usagi-lang` 조직에 속합니다. npm 조직은 범위(`@usagi-lang/`)가 붙은 패키지만 가질 수 있고, 같은 조직에 다른 우사기 언어가 들어와도 헷갈리지 않도록 저장소 이름을 패키지 이름으로 씁니다. 범위 패키지는 기본값이 비공개라서 `package.json`의 `publishConfig.access`를 `public`으로 둡니다.
 
-npm의 trusted publishing은 npm에 이미 있는 패키지에만 설정할 수 있습니다. 그래서 첫 버전(0.15.1)은 조직 멤버가 직접 올리고, 그다음에 npmjs.com에서 한 번 설정합니다.
+npm의 trusted publishing은 npm에 이미 있는 패키지에만 설정할 수 있습니다. 그래서 첫 버전(0.15.1)은 조직 멤버가 직접 올리고, 그다음에 CI가 올릴 수 있도록 한 번 등록합니다.
 
 1. npmjs.com에서 조직 `usagi-lang`을 만듭니다. 공개 패키지만 올리므로 무료 요금제(Unlimited public packages)면 됩니다.
 2. 올릴 버전의 커밋을 새로 클론하고 `pnpm install --frozen-lockfile`을 실행합니다.
 3. 그 폴더에서 `npm login`을 하고 `npm publish`를 실행합니다. `prepack`이 `lib/`을 빌드해서 함께 올립니다.
-4. npmjs.com의 `@usagi-lang/fp-usagi` 패키지 설정에서 Trusted Publisher로 GitHub Actions를 고르고, 저장소 `usagi-lang/fp-usagi`와 워크플로 파일 `release.yml`을 적습니다.
+4. 아래 명령으로 `release.yml`을 trusted publisher로 등록합니다. npm CLI 11.15.0 이상과 2단계 인증이 필요합니다.
 
-trusted publisher 설정은 만든 뒤 2일 안에 첫 배포가 성공하지 않으면 만료됩니다. 만료되면 지우고 다시 만듭니다. 워크플로의 npm CLI는 11.5.1 이상이어야 해서, `npm` job이 버전을 확인하고 낮으면 올립니다.
+```bash
+npm trust github @usagi-lang/fp-usagi --file release.yml --repo usagi-lang/fp-usagi --allow-publish
+```
+
+등록은 한 번만 하면 됩니다. 다만 등록한 뒤 2일 안에 첫 배포가 성공하지 않으면 만료되므로, 새 버전을 머지하기 직전에 합니다. 만료되면 `npm trust list`로 id를 찾아 `npm trust revoke`로 지우고 다시 등록합니다. `--allow-publish`가 없으면 `npm publish`가 막힙니다. 워크플로 파일 이름을 바꾸면 다시 등록해야 합니다. 워크플로의 npm CLI는 11.5.1 이상이어야 해서, `npm` job이 버전을 확인하고 낮으면 올립니다.
 
 ## 미리보기 그림 바꾸기
 

@@ -115,6 +115,15 @@ describe('npm 패키지', () => {
     assert.ok(readme.includes(`npm install -g ${pkg.name}`), 'README에 설치 명령이 필요합니다');
   });
 
+  test('main에 머지된 새 버전만 자동으로 배포한다', () => {
+    const workflow = read('.github/workflows/release.yml');
+    assert.match(workflow, /^on:\n  push:\n    branches: \[main\]\n/m);
+    const [before, after] = workflow.split('gh release create');
+    for (const step of ['pnpm test', 'pnpm typecheck', 'pnpm pack:check', "outputs.state == 'new'"]) assert.ok(before.includes(step), `태그를 만들기 전에 ${step}이 필요합니다`);
+    assert.ok(after.includes('npm publish'));
+    assert.ok(read('RELEASING.md').includes(`npm trust github ${pkg.name} --file release.yml --repo usagi-lang/fp-usagi --allow-publish`));
+  });
+
   test('패키지에는 빌드 결과와 문서만 들어간다', () => {
     assert.deepEqual(pkg.files, ['lib', 'README.md', 'LICENSE', 'CHANGELOG.md']);
     assert.equal(pkg.scripts.prepack, 'npm run build');
