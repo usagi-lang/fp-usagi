@@ -1392,3 +1392,59 @@ describe('표준 모듈', () => {
     );
   });
 });
+
+describe('빠른 실행 경로', () => {
+  const ADD = ['우라-야하! 하아! 우', '푸루야 푸루 우 야하 야하 푸릿 야하! 하아- 푸리릿 우 야하!', '하아?'];
+
+  test('고르지 않은 쪽의 잘못된 식도 고른 쪽 다음에 알린다', () => {
+    fails('미이이야하 푸루 야하 야하 야하!! 이 야하', "(1줄 23칸) '이' 다음엔 인자를 받는 키워드나 생성자가 와야 한대");
+    fails('미이이야하 푸루 야하 야하! 이 야하 야하!!', "(1줄 19칸) '이' 다음엔 인자를 받는 키워드나 생성자가 와야 한대");
+    fails('미이이야하 푸루 야하 야하 푸리리리릿 야하! 야하 이 야하', "(1줄 16칸) 0으로 나누라는 거야!?");
+    fails('미이이야하 푸릿 우라 이 야하', "'우라'... 처음 보는 변수래!");
+  });
+
+  test('늘 같은 식의 오류는 실행할 때만 난다', () => {
+    assert.equal(exec('미이이야하 푸루 야하 야하 야하!! 푸리리리릿 야하! 야하'), '2\n');
+    assert.equal(exec(lines('우라-야하! 하아! 우', '푸루야 유후 야하! 야하!!', '하아?', '미이이야하 야하!!!')), '3\n');
+    fails('미이이야하 유후 야하! 유후 야하! 야하!!', "(1줄 14칸) '유후'에는 리스트가 와야 하는데 정수가 왔네!");
+  });
+
+  test('같은 함수를 다시 불러도 오류의 호출 경로가 쌓이지 않는다', () => {
+    const session = new Session(io('').io);
+    const fn = session.run(lines('우라-야하! 하아! 우', '푸루야 이 야하', '하아?', '', '우라-야하! 하아아! 우', '푸루야 푸릿 야하! 하아- 우', '하아아?', '', '푸루야 하아아'));
+    const seen = [1, 2, 3].map(() => {
+      try {
+        session.invoke(fn, [1n]);
+      } catch (err) {
+        return explain(err as UsagiError);
+      }
+    });
+    assert.match(seen[0]!, /'하아-'에서 불렀어$/);
+    assert.deepEqual(seen, [seen[0], seen[0], seen[0]]);
+  });
+
+  test('긴 리스트 리터럴은 스택을 쓰지 않는다', () => {
+    const text = '우사기 yaha '.repeat(2000);
+    assert.equal(exec(encodeText(text)), text);
+    assert.equal(exec(`미야아아 우 야하!\n미이이야하 유후후후후후 ${'유후 우 '.repeat(20000)}우이`), '20000\n');
+  });
+
+  test('얕은 호출과 깊은 호출이 이어져도 결과와 호출 경로가 같다', () => {
+    for (const depth of [1, 10, 25, 40, 100, 3000]) assert.equal(exec(lines(...ADD, `미이이야하 하아- ${encodeNumber(BigInt(depth))}`)), `${depth}\n`);
+    const nested = ['우라-야하! 하아! 우', '푸루야 푸루 우 야하 야하 푸릿 야하! 유후후 야앗 우라-야하! 우라 하! 푸루야 하아- 푸리릿 우라 야하! 하? 유후 우 우이', '하아?'];
+    for (const depth of [5, 50, 2000]) assert.equal(exec(lines(...nested, `미이이야하 하아- ${encodeNumber(BigInt(depth))}`)), `${depth}\n`);
+    const broken = ['우라-야하! 하아! 우', '푸루야 푸루 우 야하 유후후 우이 푸릿 야하! 하아- 푸리릿 우 야하!', '하아?'];
+    for (const depth of [3, 30, 3000]) {
+      assert.throws(
+        () => exec(lines(...broken, `미이이야하 하아- ${encodeNumber(BigInt(depth))}`)),
+        (err: unknown) => err instanceof UsagiError && err.trace.length === 2 && err.trace[0].kind === 'call' && err.trace[0].count === depth,
+      );
+    }
+  });
+
+  test('변수에 담긴 함수는 매개변수 개수가 달라도 자리에 맞게 부른다', () => {
+    const apply = lines('우라-야하! 하아! 우 우라', '푸루야 푸릿 야하! 우- 우라 야하!!', '하아?', '미이이야하 하아- 이 푸릿 야하!!!');
+    assert.equal(exec(apply), '6\n');
+    fails(apply + '미이이야하 하아- 이 우랏- 야하!!!\n', "(2줄 5칸) '푸릿'에는 정수가 와야 하는데 리스트가 왔네!");
+  });
+});
